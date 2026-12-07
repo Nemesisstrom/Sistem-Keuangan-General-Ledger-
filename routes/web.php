@@ -58,14 +58,15 @@ Route::middleware('guest')->group(function () {
 // ==========================================
 // Verifikasi Link Email (Bisa Diklik Langsung dari Kotak Masuk)
 // ==========================================
-Route::get('/email/verify/{id}/{hash}', function (Request $request, $id,$hash) {
+Route::get('/email/verify/{id}/{hash}', function (Request $request, $id, $hash) {
     $user = User::findOrFail($id);
 
     if (! hash_equals((string) $hash, sha1($user->getEmailForVerification()))) {
         abort(403, 'Link verifikasi tidak valid.');
     }
 
-    if (! $user->hasVerifiedEmail()) {$user->markEmailAsVerified();
+    if (! $user->hasVerifiedEmail()) {
+        $user->markEmailAsVerified();
         event(new Verified($user));
     }
 
@@ -124,7 +125,8 @@ Route::middleware('auth')->group(function () {
 
                 // Switcher Cabang Aktif (Khusus Superadmin untuk Konsolidasi Lintas Cabang)
                 Route::post('switch-branch', function (Request $request) {
-                    if ($request->filled('branch_id')) {$request->validate(['branch_id' => 'exists:branches,id']);
+                    if ($request->filled('branch_id')) {
+                        $request->validate(['branch_id' => 'exists:branches,id']);
                         session(['active_branch_id' => $request->branch_id]);
                     } else {
                         session()->forget('active_branch_id');

@@ -44,7 +44,7 @@ class AccountingIntegrityTest extends TestCase
         $adminRole->givePermissionTo($permissions);
 
         $this->admin = User::factory()->create(['is_active' => true]);
-        $this->admin->assignSystemRole('admin');
+        $this->admin->assignSystemRole('superadmin');
 
         $parentAsset = ChartOfAccount::firstOrCreate(
             ['code' => '1-1100'],

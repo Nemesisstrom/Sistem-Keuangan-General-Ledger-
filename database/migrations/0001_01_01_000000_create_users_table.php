@@ -16,7 +16,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('email')->unique();
             $table->string('password');
-            $table->enum('role', ['superadminadmin', 'admin', 'akuntan'])->default('akuntan');
+            $table->enum('role', ['superadmin', 'kepala_cabang', 'akuntan'])->default('akuntan');
             $table->decimal('base_salary', 15, 2)->default(0)->comment('Gaji Pokok Karyawan');
             $table->timestamp('email_verified_at')->nullable();
             $table->rememberToken();

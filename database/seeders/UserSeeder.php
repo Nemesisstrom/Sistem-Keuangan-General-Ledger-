@@ -12,55 +12,55 @@ class UserSeeder extends Seeder
     {
         $pusat = Branch::where('code', 'CBG-001')->first();
 
-        // 1. Administrator Keuangan
-        $admin = User::updateOrCreate(
-            ['email' => 'Superadmin@keuangan.com'],
+        // 1. Superadmin (Administrator Keuangan)
+        $superadmin = User::updateOrCreate(
+            ['email' => 'superadmin@keuangan.com'],
             [
                 'name'              => 'Administrator Keuangan',
                 'password'          => bcrypt('admin123'),
                 'email_verified_at' => now(),
             ]
         );
-        $admin->forceFill([
+        $superadmin->forceFill([
             'branch_id'         => $pusat?->id,
             'is_active'         => true,
             'base_salary'       => 10000000,
             'email_verified_at' => now(),
         ])->save();
-        $admin->assignSystemRole('superadmin');
+        $superadmin->assignSystemRole('superadmin');
 
-        // 2. Staff Akuntansi
-        $akuntan = User::updateOrCreate(
-            ['email' => 'admin@keuangan.com'],
+        // 2. Kepala Cabang
+        $kepalaCabang = User::updateOrCreate(
+            ['email' => 'kepalacabang@keuangan.com'],
             [
                 'name'              => 'Kepala Cabang',
                 'password'          => bcrypt('Kepala123'),
                 'email_verified_at' => now(),
             ]
         );
-        $akuntan->forceFill([
+        $kepalaCabang->forceFill([
             'branch_id'         => $pusat?->id,
             'is_active'         => true,
             'base_salary'       => 8000000,
             'email_verified_at' => now(),
         ])->save();
-        $akuntan->assignSystemRole('admin');
+        $kepalaCabang->assignSystemRole('kepala_cabang');
 
-        // 3. Staff Operasional
-        $staff = User::updateOrCreate(
+        // 3. Akuntan
+        $akuntan = User::updateOrCreate(
             ['email' => 'akuntan@keuangan.com'],
             [
-                'name'              => 'Staff akuntan',
+                'name'              => 'Staff Akuntan',
                 'password'          => bcrypt('akuntan123'),
                 'email_verified_at' => now(),
             ]
         );
-        $staff->forceFill([
+        $akuntan->forceFill([
             'branch_id'         => $pusat?->id,
             'is_active'         => true,
             'base_salary'       => 5000000,
             'email_verified_at' => now(),
         ])->save();
-        $staff->assignSystemRole('akuntan');
+        $akuntan->assignSystemRole('akuntan');
     }
 }

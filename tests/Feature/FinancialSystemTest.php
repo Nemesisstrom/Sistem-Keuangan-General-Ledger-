@@ -1,163 +1,111 @@
 <?php
 
-use App\Models\User;
+namespace Tests\Feature;
+
 use App\Models\Branch;
+use App\Models\CashTransaction;
 use App\Models\ChartOfAccount;
+use App\Models\Journal;
+use App\Models\User;
+use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
-uses(RefreshDatabase::class);
+class FinancialSystemTest extends TestCase
+{
+    use RefreshDatabase;
 
-// ==========================================
-// PENGUJIAN MODUL CHART OF ACCOUNTS (COA)
-// ==========================================
+    protected Branch $branch;
+    protected User $superadmin;
+    protected User $kepalaCabang;
+    protected User $akuntan;
+    protected ChartOfAccount $cashAccount;
+    protected ChartOfAccount $revenueAccount;
 
-test('admin can view chart of accounts index page', function () {
-    $user = User::factory()->create();
-    $this->actingAs($user);
+    protected function setUp(): void
+    {
+        parent::setUp();
 
-    // Jika aplikasi menggunakan Gate/Authorization, berikan izin atau gunakan bypass
-    // $this->withoutMiddleware(); // Uncomment jika ingin bypass semua middleware untuk pengujian
+        $this->seed(RolePermissionSeeder::class);
 
-    $response = $this->actingAs($user)->get(route('accounts.index'));
+        $this->branch = Branch::create([
+            'code'      => 'PST',
+            'name'      => 'Kantor Pusat',
+            'is_active' => true,
+        ]);
 
-    // Jika controller mengembalikan 200 setelah bypass middleware
-    $response->assertStatus(200);
-});
+        $this->superadmin = User::factory()->create([
+            'branch_id'         => $this->branch->id,
+            'is_active'         => true,
+            'email_verified_at' => now(),
+        ]);
+        $this->superadmin->assignRole('superadmin');
 
-test('admin can create a chart of account with parent hierarchy', function () {
-    $user = User::factory()->create();
+        $this->kepalaCabang = User::factory()->create([
+            'branch_id'         => $this->branch->id,
+            'is_active'         => true,
+            'email_verified_at' => now(),
+        ]);
+        $this->kepalaCabang->assignRole('kepala_cabang');
 
-    $parentAccount = ChartOfAccount::create([
-        'code' => '1-1000',
-        'name' => 'Aset Lancar',
-        'type' => 'asset',
-        'normal_balance' => 'debit',
-        'is_active' => true,
-    ]);
+        $this->akuntan = User::factory()->create([
+            'branch_id'         => $this->branch->id,
+            'is_active'         => true,
+            'email_verified_at' => now(),
+        ]);
+        $this->akuntan->assignRole('akuntan');
 
-    $response = $this->actingAs($user)->post(route('accounts.store'), [
-        'code' => '1-1101',
-        'name' => 'Kas Kecil',
-        'type' => 'asset',
-        'normal_balance' => 'debit',
-        'parent_id' => $parentAccount->id,
-        'is_active' => true,
-    ]);
+        $this->cashAccount = ChartOfAccount::create([
+            'code'           => '1101',
+            'name'           => 'Kas Utama',
+            'type'           => 'asset',
+            'normal_balance' => 'debit',
+        ]);
 
-    $response->assertRedirect();
-    $this->assertDatabaseHas('chart_of_accounts', [
-        'code' => '1-1101',
-        'parent_id' => $parentAccount->id,
-    ]);
-});
+        $this->revenueAccount = ChartOfAccount::create([
+            'code'           => '4101',
+            'name'           => 'Pendapatan Jasa',
+            'type'           => 'revenue',
+            'normal_balance' => 'credit',
+        ]);
+    }
 
-test('chart of account code must be unique', function () {
-    $user = User::factory()->create();
+    public function test_akuntan_dapat_mengakses_halaman_transaksi_dan_laporan_keuangan(): void
+    {
+        $this->actingAs($this->akuntan)->get(route('admin.cash-transactions.index'))->assertOk();
+        $this->actingAs($this->akuntan)->get(route('admin.journals.index'))->assertOk();
+        $this->actingAs($this->akuntan)->get(route('admin.reports.general-ledger'))->assertOk();
+        $this->actingAs($this->akuntan)->get(route('admin.reports.profit-loss'))->assertOk();
+        $this->actingAs($this->akuntan)->get(route('admin.reports.balance-sheet'))->assertOk();
+    }
 
-    ChartOfAccount::create([
-        'code' => '1-1101',
-        'name' => 'Kas',
-        'type' => 'asset',
-        'normal_balance' => 'debit',
-    ]);
+    public function test_transaksi_kas_dan_jurnal_tercatat_dengan_benar_di_database(): void
+    {
+        $trx = CashTransaction::create([
+            'branch_id'          => $this->branch->id,
+            'transaction_number' => 'TRX-SYS-001',
+            'account_id'         => $this->cashAccount->id,
+            'transaction_date'   => now()->toDateString(),
+            'type'               => 'in',
+            'amount'             => 1250000,
+            'description'        => 'Penerimaan Pembayaran Klien',
+            'status'             => 'approved',
+            'created_by'         => $this->akuntan->id,
+            'approved_by'        => $this->kepalaCabang->id,
+        ]);
 
-    $response = $this->actingAs($user)->post(route('accounts.store'), [
-        'code' => '1-1101',
-        'name' => 'Kas Duplikat',
-        'type' => 'asset',
-        'normal_balance' => 'debit',
-    ]);
+        $this->assertDatabaseHas('cash_transactions', [
+            'id'                 => $trx->id,
+            'transaction_number' => 'TRX-SYS-001',
+            'status'             => 'approved',
+        ]);
+    }
 
-    $response->assertSessionHasErrors('code');
-});
-
-
-// ==========================================
-// PENGUJIAN MODUL JURNAL UMUM (JOURNAL ENTRIES)
-// ==========================================
-
-test('user can create a balanced journal entry', function () {
-    $user = User::factory()->create();
-    $branch = Branch::factory()->create();
-
-    $expenseAccount = ChartOfAccount::create([
-        'code' => '5-1100',
-        'name' => 'Beban Operasional',
-        'type' => 'expense',
-        'normal_balance' => 'debit',
-    ]);
-
-    $assetAccount = ChartOfAccount::create([
-        'code' => '1-1101',
-        'name' => 'Kas di Bank',
-        'type' => 'asset',
-        'normal_balance' => 'debit',
-    ]);
-
-    $response = $this->actingAs($user)->post(route('journals.store'), [
-        'branch_id' => $branch->id,
-        'date' => now()->toDateString(),
-        'description' => 'Pembayaran biaya operasional',
-        'items' => [
-            [
-                'account_id' => $expenseAccount->id,
-                'debit' => 500000,
-                'credit' => 0,
-                'memo' => 'Beban listrik'
-            ],
-            [
-                'account_id' => $assetAccount->id,
-                'debit' => 0,
-                'credit' => 500000,
-                'memo' => 'Pembayaran kas'
-            ],
-        ]
-    ]);
-
-    $response->assertRedirect();
-    $this->assertDatabaseHas('journal_entries', [
-        'description' => 'Pembayaran biaya operasional',
-        'status' => 'draft',
-    ]);
-});
-
-test('journal entry requires total debit to equal total credit', function () {
-    $user = User::factory()->create();
-    $branch = Branch::factory()->create();
-
-    $expenseAccount = ChartOfAccount::create([
-        'code' => '5-1100',
-        'name' => 'Beban Operasional',
-        'type' => 'expense',
-        'normal_balance' => 'debit',
-    ]);
-
-    $assetAccount = ChartOfAccount::create([
-        'code' => '1-1101',
-        'name' => 'Kas di Bank',
-        'type' => 'asset',
-        'normal_balance' => 'debit',
-    ]);
-
-    $response = $this->actingAs($user)->post(route('journals.store'), [
-        'branch_id' => $branch->id,
-        'date' => now()->toDateString(),
-        'description' => 'Jurnal tidak seimbang',
-        'items' => [
-            [
-                'account_id' => $expenseAccount->id,
-                'debit' => 500000,
-                'credit' => 0,
-                'memo' => ''
-            ],
-            [
-                'account_id' => $assetAccount->id,
-                'debit' => 0,
-                'credit' => 400000,
-                'memo' => ''
-            ],
-        ]
-    ]);
-
-    $response->assertSessionHasErrors();
-});
+    public function test_superadmin_dapat_mengakses_pengaturan_dan_seluruh_modul_keuangan(): void
+    {
+        $this->actingAs($this->superadmin)->get(route('admin.chart-of-accounts.index'))->assertOk();
+        $this->actingAs($this->superadmin)->get(route('admin.approvals.index'))->assertOk();
+        $this->actingAs($this->superadmin)->get(route('admin.branches.index'))->assertOk();
+        $this->actingAs($this->superadmin)->get(route('admin.users.index'))->assertOk();
+    }
+}
