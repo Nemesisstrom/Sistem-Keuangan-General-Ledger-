@@ -58,6 +58,17 @@
     }"
     @keydown.escape.window="sidebarOpen = false">
 
+    @php
+        $currentUser = auth()->user();
+        $activeRole =$currentUser?->getRoleNames()->first() ?? session('active_role', 'GUEST');
+        $roleBadgeText = match($activeRole) {
+            'superadmin'    => 'Superadmin',
+            'kepala_cabang' => 'Kepala Cabang',
+            'akuntan'       => 'Akuntan',
+            default         => str_replace('_', ' ', $activeRole),
+        };
+    @endphp
+
     {{-- Mobile Sidebar Backdrop --}}
     <div x-cloak x-show="sidebarOpen" @click="sidebarOpen = false"
         x-transition:enter="transition-opacity ease-out duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
@@ -77,7 +88,7 @@
                 <a href="{{ route('dashboard') }}" class="sidebar-brand flex min-w-0 items-center gap-3" title="CTC General Ledger">
                     <img src="{{ asset('images/Logo_CTC.png') }}" alt="Logo CTC" class="sidebar-brand-logo filter drop-shadow-xs">
                     <span class="sidebar-brand-copy min-w-0">
-                        <span class="block truncate text-sm font-extrabold tracking-tight" style="color: var(--sidebar-brand-text)">SIK & Payroll</span>
+                        <span class="block truncate text-sm font-extrabold tracking-tight" style="color: var(--sidebar-brand-text)">SIK &amp; Payroll</span>
                         <span class="mt-0.5 block truncate text-[10px] font-semibold uppercase tracking-wider text-[#176B45] dark:text-neutral-400">CTC General Ledger</span>
                     </span>
                 </a>
@@ -144,7 +155,7 @@
 
                 {{-- Akuntansi & Transaksi (Superadmin, Kepala Cabang, Akuntan) --}}
                 @hasanyrole('superadmin|kepala_cabang|akuntan')
-                    <p class="sidebar-section-label px-3 pt-5 pb-1.5 text-[10px]">Akuntansi & Transaksi</p>
+                    <p class="sidebar-section-label px-3 pt-5 pb-1.5 text-[10px]">Akuntansi &amp; Transaksi</p>
 
                     <a href="{{ route('admin.journals.index') }}" @if(request()->routeIs('admin.journals.index')) aria-current="page" @endif
                        class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
@@ -187,19 +198,19 @@
                         <i class="sidebar-icon fa-solid fa-file-invoice-dollar text-sm w-5 text-center shrink-0"></i>
                         <span class="sidebar-label">Perpajakan</span>
                         <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
-                            Perpajakan (PPN & PPh)
+                            Perpajakan (PPN &amp; PPh)
                         </div>
                     </a>
 
-                    {{-- Operasional & Kontrol Internal --}}
-                    <p class="sidebar-section-label px-3 pt-5 pb-1.5 text-[10px]">Operasional & Kontrol</p>
+                    {{-- Operasional & Kontrol --}}
+                    <p class="sidebar-section-label px-3 pt-5 pb-1.5 text-[10px]">Operasional &amp; Kontrol</p>
 
                     <a href="{{ route('admin.cash-transactions.index') }}" @if(request()->routeIs('admin.cash-transactions.*')) aria-current="page" @endif
                        class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
                         <i class="sidebar-icon fa-solid fa-wallet text-sm w-5 text-center shrink-0"></i>
                         <span class="sidebar-label">Transaksi Kas</span>
                         <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
-                            Transaksi Kas & Bank
+                            Transaksi Kas &amp; Bank
                         </div>
                     </a>
 
@@ -267,19 +278,18 @@
             </nav>
 
             {{-- Profil User Bottom Card --}}
-            @php($bottomRole = auth()->user()->getRoleNames()->first() ?? 'User')
             <div class="border-t border-[var(--sidebar-border)] p-3 shrink-0">
                 <div class="sidebar-user-card flex items-center rounded-xl p-2 transition-colors"
                 style="background-color: var(--user-card-bg); border: 1px solid var(--user-card-border);">
                     <div class="sidebar-user-info flex items-center gap-2.5 min-w-0">
                         <div class="w-7 h-7 rounded-lg text-white font-extrabold flex items-center justify-center text-xs shrink-0 shadow-xs"
-                        style="background-color: var(--user-card-avatar-bg);" title="{{ auth()->user()->name }}">
-                            {{ strtoupper(substr(auth()->user()->name ?? 'A', 0, 1)) }}
+                        style="background-color: var(--user-card-avatar-bg);" title="{{ $currentUser?->name }}">
+                            {{ strtoupper(substr($currentUser?->name ?? 'A', 0, 1)) }}
                         </div>
                         <div class="sidebar-user-text min-w-0 leading-tight">
-                            <p class="text-xs font-bold truncate" style="color: var(--user-card-name-text);">{{ auth()->user()->name }}</p>
+                            <p class="text-xs font-bold truncate" style="color: var(--user-card-name-text);">{{ $currentUser?->name }}</p>
                             <p class="text-[10px] capitalize font-medium truncate" style="color: var(--text-secondary);">
-                                {{ str_replace('_', ' ', $bottomRole) }}
+                                {{ $roleBadgeText }}
                             </p>
                         </div>
                     </div>
@@ -300,13 +310,13 @@
                     </button>
 
                     <div class="min-w-0">
-                        <p class="truncate text-xs font-bold text-[var(--text-primary)] sm:text-base">Sistem Keuangan & Payroll</p>
+                        <p class="truncate text-xs font-bold text-[var(--text-primary)] sm:text-base">Sistem Keuangan &amp; Payroll</p>
                         <p class="hidden truncate text-xs text-[var(--text-secondary)] md:block">CTC General Ledger — Dual Theme Edition</p>
                     </div>
                 </div>
 
                 <div class="flex items-center justify-end gap-2.5 shrink-0">
-                    {{-- Switcher Cabang Aktif (Khusus Superadmin untuk Konsolidasi Lintas Cabang) --}}
+                    {{-- Switcher Cabang Aktif (Khusus Superadmin untuk Konsolidasi) --}}
                     @role('superadmin')
                         @php($navBranches = \App\Models\Branch::where('is_active', true)->orderBy('name')->get())
                         @if($navBranches->isNotEmpty())
@@ -317,9 +327,9 @@
                                     <select name="branch_id" onchange="this.form.submit()" aria-label="Pilih Cabang Aktif"
                                         class="h-9 rounded-xl border border-[var(--border-color)] bg-[var(--surface)] pl-8 pr-7 text-xs font-semibold text-[var(--text-primary)] focus:border-[#176B45] focus:outline-none cursor-pointer">
                                         <option value="">Semua Cabang (Konsolidasi)</option>
-                                        @foreach($navBranches as $navBranch)
+                                        @foreach($navBranches as$navBranch)
                                             <option value="{{ $navBranch->id }}" {{ session('active_branch_id') == $navBranch->id ? 'selected' : '' }}>
-                                                {{ $navBranch->code }} - {{ $navBranch->name }}
+                                                {{ $navBranch->code }} - {{$navBranch->name }}
                                             </option>
                                         @endforeach
                                     </select>
@@ -328,10 +338,10 @@
                         @endif
                     @else
                         {{-- Info Cabang Terkunci untuk Kepala Cabang & Akuntan --}}
-                        @if(auth()->user()->branch)
+                        @if($currentUser?->branch)
                             <div class="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)]">
                                 <i class="fa-solid fa-location-dot text-[#176B45] dark:text-emerald-400 text-[11px]"></i>
-                                <span>{{ auth()->user()->branch->code }} - {{ auth()->user()->branch->name }}</span>
+                                <span>{{ $currentUser->branch->code }} - {{$currentUser->branch->name }}</span>
                             </div>
                         @endif
                     @endrole
@@ -346,22 +356,13 @@
                     <div class="h-5 w-px bg-[var(--border-color)] hidden sm:block"></div>
 
                     {{-- User Dropdown Topbar Kanan Atas --}}
-                    @php
-                        $activeRole = auth()->user()->getRoleNames()->first() ?? session('active_role', 'GUEST');
-                        $roleBadgeText = match($activeRole) {
-                            'superadmin'    => 'Superadmin',
-                            'kepala_cabang' => 'Kepala Cabang',
-                            'akuntan'       => 'Akuntan',
-                            default         => str_replace('_', ' ', $activeRole),
-                        };
-                    @endphp
                     <div class="relative" x-data="{ userMenuOpen: false }" @click.outside="userMenuOpen = false" @keydown.escape.window="userMenuOpen = false">
                         <button type="button" @click="userMenuOpen = !userMenuOpen"
                             :aria-expanded="userMenuOpen"
                             aria-haspopup="true"
                             class="btn-press inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-2xs transition-all cursor-pointer {{ request()->routeIs('profile.*') ? 'border-[#176B45] dark:border-emerald-400 ring-2 ring-[#176B45]/20 dark:ring-emerald-400/20 bg-emerald-50 dark:bg-slate-800' : 'border-gray-300 dark:border-slate-700 bg-gray-100 hover:bg-gray-200/80 dark:bg-slate-800/90 dark:hover:bg-slate-800' }}">
                             <span class="hidden sm:inline-block font-bold text-gray-800 dark:text-slate-100 text-xs max-w-[140px] md:max-w-[200px] lg:max-w-none truncate">
-                                {{ auth()->user()->name }}
+                                {{ $currentUser?->name }}
                             </span>
                             <span class="rounded-md bg-[#176B45] dark:bg-emerald-500 text-white dark:text-slate-950 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider shrink-0 shadow-xs">
                                 {{ $roleBadgeText }}
@@ -381,8 +382,8 @@
                             class="absolute right-0 mt-2 w-56 origin-top-right rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl shadow-black/15 dark:shadow-black/60 ring-1 ring-black/5 dark:ring-white/10 z-50">
 
                             <div class="px-3 py-2 border-b border-gray-100 dark:border-slate-800 mb-1">
-                                <p class="text-xs font-bold text-gray-900 dark:text-slate-100 truncate">{{ auth()->user()->name }}</p>
-                                <p class="text-[11px] text-gray-500 dark:text-slate-400 truncate">{{ auth()->user()->email }}</p>
+                                <p class="text-xs font-bold text-gray-900 dark:text-slate-100 truncate">{{ $currentUser?->name }}</p>
+                                <p class="text-[11px] text-gray-500 dark:text-slate-400 truncate">{{ $currentUser?->email }}</p>
                             </div>
 
                             <a href="{{ route('profile.edit') }}"
@@ -412,7 +413,7 @@
             </main>
 
             <footer class="border-t border-[var(--border-color)] bg-[var(--surface)] px-4 py-3 text-center text-xs text-[var(--text-secondary)] sm:px-6">
-                CTC General Ledger <span class="mx-1">&middot;</span> Sistem Keuangan & Payroll
+                CTC General Ledger <span class="mx-1">&middot;</span> Sistem Keuangan &amp; Payroll
             </footer>
         </div>
     </div>
