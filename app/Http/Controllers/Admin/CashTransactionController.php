@@ -9,10 +9,10 @@ use App\Models\ChartOfAccount;
 use App\Models\Journal;
 use App\Models\JournalDetail;
 use App\Traits\ChecksClosedPeriod;
+use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Exception;
 
 class CashTransactionController extends Controller
 {
@@ -20,24 +20,26 @@ class CashTransactionController extends Controller
 
     public function index(Request $request)
     {
-        // 1. Ambil riwayat transaksi kas & bank terbaru beserta relasi akunnya
-        $transactions = CashTransaction::with(['account', 'oppositeAccount'])
+        $transactions = CashTransaction::with([
+            'account:id,code,name',
+            'oppositeAccount:id,code,name',
+        ])
             ->latest('transaction_date')
             ->latest('id')
             ->paginate(15);
 
-        // 2. Dropdown AKUN KAS / BANK UTAMA (hanya akun turunan kode kepala 1-11)
-        $cashAccounts = ChartOfAccount::where('is_active', true)
+        $baseAccounts = ChartOfAccount::query()
+            ->select(['id', 'code', 'name'])
+            ->where('is_active', true)
             ->whereNotNull('parent_id')
+            ->orderBy('code');
+
+        $cashAccounts = (clone $baseAccounts)
             ->where('code', 'like', '1-11%')
-            ->orderBy('code')
             ->get();
 
-        // 3. Dropdown AKUN LAWAN (hanya akun turunan selain 1-11%)
-        $contraAccounts = ChartOfAccount::where('is_active', true)
-            ->whereNotNull('parent_id')
+        $contraAccounts = (clone $baseAccounts)
             ->where('code', 'not like', '1-11%')
-            ->orderBy('code')
             ->get();
 
         return view('admin.cash.index', compact(
@@ -49,10 +51,11 @@ class CashTransactionController extends Controller
 
     public function store(StoreCashTransactionRequest $request)
     {
-        // Celah 1: Blokir input jika tahun transaksi sudah di-Tutup Buku
         if ($this->isPeriodClosed($request->transaction_date)) {
             if ($request->wantsJson()) {
-                return response()->json(['error' => $this->closedPeriodMessage($request->transaction_date)], 422);
+                return response()->json([
+                    'error' => $this->closedPeriodMessage($request->transaction_date),
+                ], 422);
             }
 
             return back()
@@ -61,8 +64,8 @@ class CashTransactionController extends Controller
         }
 
         DB::beginTransaction();
+
         try {
-            // Celah 2: Penomoran unik anti-bentrok (lockForUpdate) mengikuti bulan transaksi
             $trxTimestamp = strtotime($request->transaction_date);
             $ymCode = date('Ym', $trxTimestamp);
             $prefix = $request->type === 'in' ? 'TRX-IN-' : 'TRX-OUT-';
@@ -79,12 +82,12 @@ class CashTransactionController extends Controller
             }
 
             $transactionNumber = $prefix . $ymCode . '-' . sprintf('%04d', $lastSequence + 1);
-
-            // Celah 3: Pastikan nominal dibulatkan 2 desimal presisi
             $amount = round((float) $request->amount, 2);
+            $branchId = $request->input('branch_id')
+                ?? session('active_branch_id')
+                ?? auth()->user()?->branch_id;
 
-            // 2. Simpan Transaksi Kas
-            $trx = CashTransaction::create([
+            $trxPayload = [
                 'transaction_number'  => $transactionNumber,
                 'transaction_date'    => $request->transaction_date,
                 'type'                => $request->type,
@@ -93,24 +96,34 @@ class CashTransactionController extends Controller
                 'amount'              => $amount,
                 'description'         => $request->description,
                 'created_by'          => auth()->id(),
-            ]);
+            ];
 
-            // Ambil nama akun lawan untuk penulisan memo jurnal
-            $oppositeAccount = ChartOfAccount::find($request->opposite_account_id);
+            if ($branchId) {
+                $trxPayload['branch_id'] = $branchId;
+            }
+
+            $trx = CashTransaction::create($trxPayload);
+
+            $oppositeAccount = ChartOfAccount::select(['id', 'name'])->find($request->opposite_account_id);
             $oppositeAccountName = $oppositeAccount ? $oppositeAccount->name : 'Akun Lawan';
 
-            // 3. Auto-Posting ke Jurnal Umum (Integrasi Modul Keuangan)
-            $journal = Journal::create([
+            $journalPayload = [
                 'journal_number'   => 'JRN-' . $transactionNumber,
                 'journal_date'     => $request->transaction_date,
                 'reference_number' => $transactionNumber,
-                'description'      => ($request->type === 'in' ? '[Kas Masuk] ' : '[Kas Keluar] ') . ($request->description ?? 'Transaksi Kas'),
+                'description'      => ($request->type === 'in' ? '[Kas Masuk] ' : '[Kas Keluar] ')
+                    . ($request->description ?? 'Transaksi Kas'),
                 'status'           => 'posted',
                 'created_by'       => auth()->id(),
-            ]);
+            ];
+
+            if ($branchId) {
+                $journalPayload['branch_id'] = $branchId;
+            }
+
+            $journal = Journal::create($journalPayload);
 
             if ($request->type === 'in') {
-                // Kas Masuk: Kas/Bank (Debit), Akun Lawan (Kredit)
                 JournalDetail::create([
                     'journal_id' => $journal->id,
                     'account_id' => $request->account_id,
@@ -126,7 +139,6 @@ class CashTransactionController extends Controller
                     'memo'       => 'Penerimaan dari ' . $oppositeAccountName,
                 ]);
             } else {
-                // Kas Keluar: Akun Lawan (Debit), Kas/Bank (Kredit)
                 JournalDetail::create([
                     'journal_id' => $journal->id,
                     'account_id' => $request->opposite_account_id,
@@ -148,19 +160,20 @@ class CashTransactionController extends Controller
             if ($request->wantsJson()) {
                 return response()->json([
                     'message' => 'Transaksi kas berhasil disimpan & di-jurnal',
-                    'data'    => $trx
+                    'data'    => $trx,
                 ], 201);
             }
 
             return redirect()
                 ->route('admin.cash-transactions.index')
                 ->with('success', 'Transaksi kas berhasil dicatat dan diposting ke jurnal.');
-
         } catch (Exception $e) {
             DB::rollBack();
 
             if ($request->wantsJson()) {
-                return response()->json(['error' => 'Gagal memproses transaksi: ' . $e->getMessage()], 500);
+                return response()->json([
+                    'error' => 'Gagal memproses transaksi: ' . $e->getMessage(),
+                ], 500);
             }
 
             return redirect()
@@ -172,32 +185,31 @@ class CashTransactionController extends Controller
 
     public function destroy($id)
     {
-        // Lapisan 1: Pastikan hanya role admin yang memiliki otoritas hard delete
-        if (!auth()->user()->hasRole('admin')) {
-            abort(403, 'Hanya Administrator yang memiliki otoritas menghapus transaksi secara permanen.');
+        $user = auth()->user();
+
+        if (! $user || ! $user->hasRole('superadmin')) {
+            abort(403, 'Hanya Superadmin yang memiliki otoritas menghapus transaksi secara permanen.');
         }
 
         DB::beginTransaction();
+
         try {
             $cashTransaction = CashTransaction::findOrFail($id);
 
-            // Lapisan 2: Kunci penghapusan jika tahun transaksi sudah di-Tutup Buku
             if ($this->isPeriodClosed($cashTransaction->transaction_date)) {
                 return back()->with('error', $this->closedPeriodMessage($cashTransaction->transaction_date));
             }
 
-            // Celah 4: Catat jejak audit ke log sistem sebelum hard delete
             Log::warning('HARD DELETE TRANSAKSI KAS', [
                 'transaction_number' => $cashTransaction->transaction_number,
                 'transaction_date'   => $cashTransaction->transaction_date,
                 'type'               => $cashTransaction->type,
                 'amount'             => $cashTransaction->amount,
                 'description'        => $cashTransaction->description,
-                'deleted_by_id'      => auth()->id(),
-                'deleted_by_name'    => auth()->user()->name ?? 'Admin',
+                'deleted_by_id'      => $user->id,
+                'deleted_by_name'    => $user->name ?? 'Superadmin',
             ]);
 
-            // Cari jurnal otomatis yang diposting dari transaksi kas ini
             $journal = Journal::where('reference_number', $cashTransaction->transaction_number)
                 ->orWhere('journal_number', 'JRN-' . $cashTransaction->transaction_number)
                 ->first();

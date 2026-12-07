@@ -1,47 +1,38 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use Illuminate\Http\Request;
 use Illuminate\Auth\Events\Verified;
-use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
-// Auth Controllers
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\PasswordResetController;
-
-// Profile Controller
 use App\Http\Controllers\ProfileController;
 
-// Admin Controllers
-use App\Http\Controllers\Admin\DashboardController;
-use App\Http\Controllers\Admin\UserController;
-use App\Http\Controllers\Admin\BranchController;
-use App\Http\Controllers\Admin\ChartOfAccountController;
-use App\Http\Controllers\Admin\CashTransactionController;
-use App\Http\Controllers\Admin\JournalController;
-use App\Http\Controllers\Admin\BankReconciliationController;
 use App\Http\Controllers\Admin\AdjustmentController;
-use App\Http\Controllers\Admin\ClosingController;
-use App\Http\Controllers\Admin\TaxController;
-use App\Http\Controllers\Admin\PayrollController;
 use App\Http\Controllers\Admin\ApprovalController;
+use App\Http\Controllers\Admin\BankReconciliationController;
+use App\Http\Controllers\Admin\BranchController;
+use App\Http\Controllers\Admin\CashTransactionController;
+use App\Http\Controllers\Admin\ChartOfAccountController;
+use App\Http\Controllers\Admin\ClosingController;
+use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\JournalController;
+use App\Http\Controllers\Admin\PayrollController;
+use App\Http\Controllers\Admin\TaxController;
+use App\Http\Controllers\Admin\UserController;
 
-// Admin Report Controllers
-use App\Http\Controllers\Admin\Reports\GeneralLedgerReportController;
-use App\Http\Controllers\Admin\Reports\ProfitLossReportController;
 use App\Http\Controllers\Admin\Reports\BalanceSheetReportController;
-use App\Http\Controllers\Admin\Reports\TaxReportController;
+use App\Http\Controllers\Admin\Reports\GeneralLedgerReportController;
 use App\Http\Controllers\Admin\Reports\PayrollReportController;
+use App\Http\Controllers\Admin\Reports\ProfitLossReportController;
+use App\Http\Controllers\Admin\Reports\TaxReportController;
 
-// Root Redirect ke Halaman Login
-Route::get('/', function () {
-    return redirect()->route('login');
-});
+use App\Models\User;
 
-// ==========================================
-// Guest Routes (Autentikasi & Reset Password)
-// ==========================================
+Route::get('/', fn () => redirect()->route('login'));
+
+// Guest Routes
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
     Route::post('/login', [AuthController::class, 'loginWeb'])->name('login.post');
@@ -55,9 +46,7 @@ Route::middleware('guest')->group(function () {
     Route::post('/reset-password', [PasswordResetController::class, 'resetPasswordWeb'])->name('password.update');
 });
 
-// ==========================================
-// Verifikasi Link Email (Bisa Diklik Langsung dari Kotak Masuk)
-// ==========================================
+// Email Verification Link
 Route::get('/email/verify/{id}/{hash}', function (Request $request, $id, $hash) {
     $user = User::findOrFail($id);
 
@@ -74,11 +63,8 @@ Route::get('/email/verify/{id}/{hash}', function (Request $request, $id, $hash) 
         ->with('status', 'Email berhasil diverifikasi! Silakan login menggunakan akun Anda.');
 })->middleware(['signed', 'throttle:6,1'])->name('verification.verify');
 
-// ==========================================
-// Authenticated Routes (Pengguna Terautentikasi)
-// ==========================================
+// Authenticated Routes
 Route::middleware('auth')->group(function () {
-
     Route::post('/logout', [AuthController::class, 'logoutWeb'])->name('logout');
 
     Route::get('/email/verify', [EmailVerificationController::class, 'notice'])->name('verification.notice');
@@ -86,72 +72,52 @@ Route::middleware('auth')->group(function () {
         ->middleware(['throttle:6,1'])
         ->name('verification.send');
 
-    // ==========================================
-    // Wajib Sudah Verifikasi Email ('verified')
-    // ==========================================
     Route::middleware('verified')->group(function () {
-
-        // Dashboard Utama
         Route::get('/dashboard', [DashboardController::class, 'index'])
             ->middleware('role:superadmin|kepala_cabang|akuntan')
             ->name('dashboard');
 
-        // Profil Pengguna
         Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
         Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
         Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
 
-        // Panel Admin & Operasional (Prefix: /admin)
         Route::prefix('admin')->name('admin.')->group(function () {
-
-            // ==========================================
-            // Khusus Role Superadmin
-            // ==========================================
+            // Khusus Superadmin
             Route::middleware('role:superadmin')->group(function () {
                 Route::resource('users', UserController::class);
                 Route::resource('branches', BranchController::class)->except(['create', 'edit', 'show']);
                 Route::resource('chart-of-accounts', ChartOfAccountController::class);
 
-                // Konfigurasi Batas Nominal Approval
                 Route::put('approvals/settings', [ApprovalController::class, 'updateSettings'])->name('approvals.settings.update');
-
-                // Tutup Buku Akhir Tahun
                 Route::post('closing-year-end', [ClosingController::class, 'store'])->name('closing.year-end');
 
-                // Hapus Permanen Data Sensitif
                 Route::delete('cash-transactions/{id}', [CashTransactionController::class, 'destroy'])->name('cash-transactions.destroy');
                 Route::delete('bank-reconciliations/{id}', [BankReconciliationController::class, 'destroy'])->name('bank-reconciliations.destroy');
                 Route::delete('payrolls/{id}', [PayrollController::class, 'destroy'])->name('payrolls.destroy');
 
-                // Switcher Cabang Aktif (Khusus Superadmin untuk Konsolidasi Lintas Cabang)
                 Route::post('switch-branch', function (Request $request) {
                     if ($request->filled('branch_id')) {
                         $request->validate(['branch_id' => 'exists:branches,id']);
-                        session(['active_branch_id' => $request->branch_id]);
+                        session(['active_branch_id' => (int) $request->branch_id]);
                     } else {
                         session()->forget('active_branch_id');
                     }
+
                     return redirect()->back()->with('success', 'Filter cabang aktif berhasil diperbarui.');
                 })->name('switch-branch');
             });
 
-            // ==========================================
-            // Pusat Persetujuan (Approval Workflow)
-            // ==========================================
-            // Semua role dapat melihat antrean/status pengajuan sesuai cakupan cabangnya
+            // Approval Workflow
             Route::middleware('role:superadmin|kepala_cabang|akuntan')->group(function () {
                 Route::get('/approvals', [ApprovalController::class, 'index'])->name('approvals.index');
             });
 
-            // Hanya Superadmin & Kepala Cabang yang berwenang menyetujui / menolak
             Route::middleware('role:superadmin|kepala_cabang')->group(function () {
                 Route::post('/approvals/{type}/{id}/approve', [ApprovalController::class, 'approve'])->name('approvals.approve');
                 Route::post('/approvals/{type}/{id}/reject', [ApprovalController::class, 'reject'])->name('approvals.reject');
             });
 
-            // ==========================================
-            // Modul Jurnal Umum & Reversal
-            // ==========================================
+            // Jurnal Umum & Reversal
             Route::middleware('permission:manage-journals')->group(function () {
                 Route::get('/journals', [JournalController::class, 'index'])->name('journals.index');
                 Route::post('/journals', [JournalController::class, 'store'])->name('journals.store');
@@ -162,9 +128,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/journals/{id}/reverse', [JournalController::class, 'reverse'])->name('journals.reverse');
             });
 
-            // ==========================================
-            // Modul Transaksi Operasional
-            // ==========================================
+            // Transaksi Operasional & Penyesuaian
             Route::middleware('permission:manage-cash-transactions')->group(function () {
                 Route::resource('cash-transactions', CashTransactionController::class)->only(['index', 'store']);
             });
@@ -173,18 +137,13 @@ Route::middleware('auth')->group(function () {
                 Route::resource('bank-reconciliations', BankReconciliationController::class)->only(['index', 'store', 'update']);
             });
 
-            // ==========================================
-            // Modul Jurnal Penyesuaian
-            // ==========================================
             Route::middleware('permission:manage-adjustments')->group(function () {
                 Route::get('adjustments', [AdjustmentController::class, 'index'])->name('adjustments.index');
                 Route::post('adjustments', [AdjustmentController::class, 'store'])->name('adjustments.store');
                 Route::post('adjustments/{id}/reverse', [AdjustmentController::class, 'reverse'])->name('adjustments.reverse');
             });
 
-            // ==========================================
-            // Modul Pajak & Penggajian
-            // ==========================================
+            // Pajak & Penggajian
             Route::middleware('permission:process-taxes')->group(function () {
                 Route::get('/taxes', [TaxController::class, 'index'])->name('taxes.index');
                 Route::post('/taxes/process', [TaxController::class, 'processTaxTransaction'])->name('taxes.process');
@@ -200,9 +159,7 @@ Route::middleware('auth')->group(function () {
                 Route::resource('payrolls', PayrollController::class)->only(['index', 'store']);
             });
 
-            // ==========================================
             // Sub-modul Laporan Keuangan
-            // ==========================================
             Route::prefix('reports')->name('reports.')->group(function () {
                 Route::middleware('permission:view-reports-general-ledger')->group(function () {
                     Route::get('/general-ledger', [GeneralLedgerReportController::class, 'index'])->name('general-ledger');
@@ -234,9 +191,6 @@ Route::middleware('auth')->group(function () {
                     Route::get('/payroll/excel', [PayrollReportController::class, 'exportExcel'])->name('payroll.excel');
                 });
             });
-
-        }); // End Admin Prefix
-
-    }); // End Verified Group
-
-}); // End Auth Group
+        });
+    });
+});
