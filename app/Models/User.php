@@ -7,18 +7,27 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable implements MustVerifyEmail
 {
-    use HasFactory, Notifiable, HasRoles;
+    use HasApiTokens;
+    use HasFactory;
+    use HasRoles;
+    use Notifiable;
+
+    public const ROLES = [
+        'superadmin',
+        'kepala_cabang',
+        'akuntan',
+    ];
 
     protected $fillable = [
         'name',
         'email',
         'password',
-        'branch_id',
-        'email_verified_at',
+        'base_salary',
     ];
 
     protected $hidden = [
@@ -41,12 +50,30 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->belongsTo(Branch::class);
     }
 
-    /**
-     * Tetapkan role pengguna secara aman dan sinkron dengan Spatie Permission.
-     */
-    public function assignSystemRole(string $role): void
+    public function assignSystemRole(string $role): static
     {
+        if (! in_array($role, self::ROLES, true)) {
+            throw new \InvalidArgumentException("Role [{$role}] tidak valid.");
+        }
+
         $this->forceFill(['role' => $role])->save();
         $this->syncRoles([$role]);
+
+        return $this;
+    }
+
+    public function isSuperadmin(): bool
+    {
+        return $this->role === 'superadmin' || $this->hasRole('superadmin');
+    }
+
+    public function isKepalaCabang(): bool
+    {
+        return $this->role === 'kepala_cabang' || $this->hasRole('kepala_cabang');
+    }
+
+    public function isAkuntan(): bool
+    {
+        return $this->role === 'akuntan' || $this->hasRole('akuntan');
     }
 }

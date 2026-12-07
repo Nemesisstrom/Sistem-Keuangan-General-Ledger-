@@ -8,9 +8,9 @@ use App\Models\ChartOfAccount;
 use App\Models\Journal;
 use App\Models\JournalDetail;
 use App\Traits\ChecksClosedPeriod;
+use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Exception;
 
 class JournalController extends Controller
 {
@@ -40,7 +40,6 @@ class JournalController extends Controller
      */
     public function reversalIndex(Request $request)
     {
-        // Ambil jurnal aktif yang dapat di-reverse
         $postedJournals = Journal::with(['details.account', 'creator'])
             ->where('status', 'posted')
             ->where('journal_number', 'NOT LIKE', 'REV-%')
@@ -49,11 +48,10 @@ class JournalController extends Controller
             ->orderBy('id', 'desc')
             ->paginate(10, ['*'], 'posted_page');
 
-        // Ambil riwayat jurnal pembalik atau jurnal yang sudah dibatalkan
         $reversedJournals = Journal::with(['details.account', 'creator'])
             ->where(function ($query) {
                 $query->where('status', 'reversed')
-                      ->orWhere('journal_number', 'LIKE', 'REV-%');
+                    ->orWhere('journal_number', 'LIKE', 'REV-%');
             })
             ->orderBy('journal_date', 'desc')
             ->orderBy('id', 'desc')
@@ -67,11 +65,11 @@ class JournalController extends Controller
         $validated = $request->validated();
         $journalDate = $validated['transaction_date'] ?? $validated['journal_date'];
 
-        // Cek apakah tahun jurnal sudah di-Tutup Buku
         if ($this->isPeriodClosed($journalDate)) {
             if ($request->wantsJson()) {
                 return response()->json(['error' => $this->closedPeriodMessage($journalDate)], 422);
             }
+
             return back()
                 ->withInput()
                 ->with('error', $this->closedPeriodMessage($journalDate));
@@ -93,11 +91,16 @@ class JournalController extends Controller
 
             $journalNumber = 'JRN-' . $ymCode . '-' . sprintf('%04d', $lastSequence + 1);
 
+            $branchId = $validated['branch_id']
+                ?? session('active_branch_id')
+                ?? auth()->user()?->branch_id;
+
             $journal = Journal::create([
                 'journal_number'   => $journalNumber,
                 'journal_date'     => $journalDate,
                 'reference_number' => $validated['reference_number'] ?? null,
                 'description'      => $validated['description'] ?? null,
+                'branch_id'        => $branchId,
                 'status'           => 'posted',
                 'created_by'       => auth()->id(),
             ]);
@@ -116,14 +119,13 @@ class JournalController extends Controller
             if ($request->wantsJson()) {
                 return response()->json([
                     'message' => 'Transaksi jurnal berhasil disimpan.',
-                    'data'    => $journal->load('details')
+                    'data'    => $journal->load('details'),
                 ], 201);
             }
 
             return redirect()
                 ->route('admin.journals.index')
                 ->with('success', 'Transaksi jurnal ' . $journalNumber . ' berhasil disimpan.');
-
         } catch (Exception $e) {
             DB::rollBack();
 
@@ -141,11 +143,11 @@ class JournalController extends Controller
     {
         $originalJournal = Journal::with('details')->findOrFail($id);
 
-        // Cek apakah tahun jurnal asli sudah di-Tutup Buku
         if ($this->isPeriodClosed($originalJournal->journal_date)) {
             if ($request->wantsJson()) {
                 return response()->json(['message' => $this->closedPeriodMessage($originalJournal->journal_date)], 422);
             }
+
             return redirect()->back()->with('error', $this->closedPeriodMessage($originalJournal->journal_date));
         }
 
@@ -153,6 +155,7 @@ class JournalController extends Controller
             if ($request->wantsJson()) {
                 return response()->json(['message' => 'Jurnal ini sudah pernah dibatalkan sebelumnya.'], 422);
             }
+
             return redirect()->back()->with('error', 'Jurnal ini sudah pernah dibatalkan.');
         }
 
@@ -160,11 +163,16 @@ class JournalController extends Controller
         try {
             $reversalNumber = 'REV-' . $originalJournal->journal_number;
 
+            $branchId = $originalJournal->branch_id
+                ?? session('active_branch_id')
+                ?? auth()->user()?->branch_id;
+
             $reversalJournal = Journal::create([
                 'journal_number'   => $reversalNumber,
                 'journal_date'     => now()->toDateString(),
                 'reference_number' => $originalJournal->journal_number,
                 'description'      => '[REVERSAL/PEMBATALAN] ' . $originalJournal->description,
+                'branch_id'        => $branchId,
                 'status'           => 'posted',
                 'created_by'       => auth()->id(),
             ]);
@@ -186,14 +194,13 @@ class JournalController extends Controller
             if ($request->wantsJson()) {
                 return response()->json([
                     'message'  => 'Jurnal berhasil dibatalkan (reversed)',
-                    'reversal' => $reversalJournal->load('details')
+                    'reversal' => $reversalJournal->load('details'),
                 ]);
             }
 
             return redirect()
                 ->route('admin.journals.reversals.index')
                 ->with('success', 'Jurnal ' . $originalJournal->journal_number . ' berhasil dibatalkan dengan Reversal Entry: ' . $reversalNumber);
-
         } catch (Exception $e) {
             DB::rollBack();
 

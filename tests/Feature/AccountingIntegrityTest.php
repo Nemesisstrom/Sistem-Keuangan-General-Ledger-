@@ -6,7 +6,8 @@ use App\Models\ChartOfAccount;
 use App\Models\Journal;
 use App\Models\JournalDetail;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -14,9 +15,9 @@ use Tests\TestCase;
 
 class AccountingIntegrityTest extends TestCase
 {
-    use DatabaseTransactions;
+    use RefreshDatabase;
 
-    private User $admin;
+    private User $superadmin;
     private ChartOfAccount $cashAccount;
     private ChartOfAccount $revenueAccount;
     private ChartOfAccount $expenseAccount;
@@ -28,23 +29,28 @@ class AccountingIntegrityTest extends TestCase
         parent::setUp();
 
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
+        $this->seed(RolePermissionSeeder::class);
 
-        $this->initialJournalCount = Journal::count();
-
-        $adminRole = Role::firstOrCreate(['name' => 'admin']);
+        $superadminRole = Role::firstOrCreate(['name' => 'superadmin', 'guard_name' => 'web']);
         $permissions = [
             'manage-journals',
             'reverse-journals',
             'manage-cash-transactions',
             'manage-adjustments',
         ];
-        foreach ($permissions as $perm) {
-            Permission::firstOrCreate(['name' => $perm]);
-        }
-        $adminRole->givePermissionTo($permissions);
 
-        $this->admin = User::factory()->create(['is_active' => true]);
-        $this->admin->assignSystemRole('superadmin');
+        foreach ($permissions as $perm) {
+            Permission::firstOrCreate(['name' => $perm, 'guard_name' => 'web']);
+        }
+        $superadminRole->givePermissionTo($permissions);
+
+        $this->superadmin = User::factory()->create([
+            'is_active'         => true,
+            'email_verified_at' => now(),
+        ]);
+        $this->superadmin->assignSystemRole('superadmin');
+
+        $this->initialJournalCount = Journal::count();
 
         $parentAsset = ChartOfAccount::firstOrCreate(
             ['code' => '1-1100'],
@@ -133,7 +139,7 @@ class AccountingIntegrityTest extends TestCase
 
     public function test_unbalanced_journal_is_rejected(): void
     {
-        $response = $this->actingAs($this->admin)->postJson('/api/v1/journals', [
+        $response = $this->actingAs($this->superadmin)->postJson('/api/v1/journals', [
             'journal_date' => '2026-11-10',
             'description'  => 'Jurnal Tidak Seimbang',
             'items'        => [
@@ -148,7 +154,7 @@ class AccountingIntegrityTest extends TestCase
 
     public function test_balanced_journal_is_posted_and_can_be_reversed(): void
     {
-        $createResponse = $this->actingAs($this->admin)->postJson('/api/v1/journals', [
+        $createResponse = $this->actingAs($this->superadmin)->postJson('/api/v1/journals', [
             'journal_date' => '2026-11-10',
             'description'  => 'Penerimaan Pendapatan Jasa Test',
             'items'        => [
@@ -162,7 +168,7 @@ class AccountingIntegrityTest extends TestCase
         $this->assertNotNull($journal);
         $this->assertEquals('posted', $journal->status);
 
-        $reverseResponse = $this->actingAs($this->admin)->postJson("/api/v1/journals/{$journal->id}/reverse");
+        $reverseResponse = $this->actingAs($this->superadmin)->postJson("/api/v1/journals/{$journal->id}/reverse");
         $reverseResponse->assertStatus(200);
 
         $this->assertEquals('reversed', $journal->fresh()->status);
@@ -178,7 +184,7 @@ class AccountingIntegrityTest extends TestCase
                 'reference_number' => 'CLOSING-2025',
                 'description'      => 'Jurnal Penutup Tahun Buku 2025',
                 'status'           => 'posted',
-                'created_by'       => $this->admin->id,
+                'created_by'       => $this->superadmin->id,
             ]
         );
 
@@ -191,7 +197,7 @@ class AccountingIntegrityTest extends TestCase
             ]);
         }
 
-        $response = $this->actingAs($this->admin)->postJson('/api/v1/journals', [
+        $response = $this->actingAs($this->superadmin)->postJson('/api/v1/journals', [
             'journal_date' => '2025-08-15',
             'description'  => 'Transaksi Mundur ke Tahun Tutup Buku',
             'items'        => [
@@ -205,7 +211,7 @@ class AccountingIntegrityTest extends TestCase
 
     public function test_adjustment_journal_creates_balanced_entries(): void
     {
-        $response = $this->actingAs($this->admin)->postJson('/api/v1/adjustments', [
+        $response = $this->actingAs($this->superadmin)->postJson('/api/v1/adjustments', [
             'adjustment_date'        => '2026-11-13',
             'expense_account_id'     => $this->expenseAccount->id,
             'accumulated_account_id' => $this->cashAccount->id,

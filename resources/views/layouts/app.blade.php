@@ -1,381 +1,423 @@
-@extends('layouts.app')
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
 
-@section('title', 'Pusat Approval - Sistem Keuangan CTC')
+    <title>@yield('title', 'Dashboard - Sistem Keuangan & Payroll CTC')</title>
 
-@section('content')
-<div class="feature-page min-w-0 p-3 sm:p-6 lg:p-8 space-y-6">
-    <main class="mx-auto max-w-7xl space-y-6">
+    {{-- Script Eksekusi Tercepat (Zero-Flicker Theme Engine) --}}
+    <script>
+        (function() {
+            if (localStorage.getItem('sidebar_collapsed') === 'true') {
+                document.documentElement.classList.add('sidebar-collapsed');
+            }
+            const savedTheme = localStorage.getItem('theme');
+            if (savedTheme === 'dark') {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+        })();
+    </script>
 
-        {{-- Header Banner --}}
-        <section class="dashboard-enter relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#104B35] via-[#176B45] to-[#248052] px-4 py-6 text-white shadow-lg shadow-[#104B35]/10 sm:px-8 sm:py-8">
-            <div class="pointer-events-none absolute -right-12 -top-24 -z-10 h-72 w-72 rounded-full border border-white/10"></div>
-            <div class="pointer-events-none absolute -right-2 -top-14 -z-10 h-52 w-52 rounded-full border border-white/10"></div>
+    <!-- Font Awesome Icons -->
+    <link
+        rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                    <div class="flex flex-wrap items-center gap-2.5">
-                        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-[#C6E4D0]">Kontrol Internal &amp; Otorisasi</p>
-                        @php
-                            $roleName = auth()->user()->getRoleNames()->first();
-                            $roleText = match($roleName) {
-                                'superadmin'    => 'Superadmin (Approver Lintas Cabang)',
-                                'kepala_cabang' => 'Kepala Cabang (Approver Cabang)',
-                                default         => 'Akuntan (Maker / Pengaju)',
-                            };
-                        @endphp
-                        <span class="rounded-full bg-white/15 border border-white/25 px-3 py-0.5 text-[11px] font-bold text-white">
-                            {{ $roleText }}
-                        </span>
+    <!-- Laravel Vite: Tailwind CSS & Application JS -->
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+
+    <!-- Alpine.js -->
+    <script
+        defer
+        src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+
+    @yield('styles')
+</head>
+
+<body class="min-h-screen overflow-x-hidden antialiased select-none"
+    x-data="{
+        sidebarOpen: false,
+        sidebarCollapsed: localStorage.getItem('sidebar_collapsed') === 'true',
+        darkMode: document.documentElement.classList.contains('dark'),
+
+        toggleCollapse() {
+            this.sidebarCollapsed = !this.sidebarCollapsed;
+            localStorage.setItem('sidebar_collapsed', this.sidebarCollapsed);
+            document.documentElement.classList.toggle('sidebar-collapsed', this.sidebarCollapsed);
+        },
+
+        toggleTheme() {
+            this.darkMode = !this.darkMode;
+            document.documentElement.classList.toggle('dark', this.darkMode);
+            localStorage.setItem('theme', this.darkMode ? 'dark' : 'light');
+        }
+    }"
+    @keydown.escape.window="sidebarOpen = false">
+
+    @php
+        $currentUser = auth()->user();
+        $activeRole = $currentUser?->getRoleNames()->first() ?? session('active_role', 'GUEST');
+        $roleBadgeText = match($activeRole) {
+            'superadmin'    => 'Superadmin',
+            'kepala_cabang' => 'Kepala Cabang',
+            'akuntan'       => 'Akuntan',
+            default         => str_replace('_', ' ', $activeRole),
+        };
+    @endphp
+
+    {{-- Mobile Sidebar Backdrop --}}
+    <div x-cloak x-show="sidebarOpen" @click="sidebarOpen = false"
+        x-transition:enter="transition-opacity ease-out duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+        x-transition:leave="transition-opacity ease-in duration-150" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
+        class="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden" aria-hidden="true">
+    </div>
+
+    <div class="app-shell flex min-h-screen w-full">
+
+        {{-- MAIN SIDEBAR --}}
+        <aside id="main-navigation"
+            class="app-sidebar fixed inset-y-0 left-0 z-50 flex w-72 -translate-x-full flex-col border-r shadow-xl lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:shadow-none"
+            :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'" aria-label="Navigasi utama">
+
+            {{-- Header Logo / Brand --}}
+            <div class="sidebar-brand-header flex min-h-[4.5rem] items-center justify-between border-b border-[var(--sidebar-border)] px-4 py-3">
+                <a href="{{ route('dashboard') }}" class="sidebar-brand flex min-w-0 items-center gap-3" title="CTC General Ledger">
+                    <img src="{{ asset('images/Logo_CTC.png') }}" alt="Logo CTC" class="sidebar-brand-logo filter drop-shadow-xs">
+                    <span class="sidebar-brand-copy min-w-0">
+                        <span class="block truncate text-sm font-extrabold tracking-tight" style="color: var(--sidebar-brand-text)">SIK &amp; Payroll</span>
+                        <span class="mt-0.5 block truncate text-[10px] font-semibold uppercase tracking-wider text-[#176B45] dark:text-neutral-400">CTC General Ledger</span>
+                    </span>
+                </a>
+
+                {{-- Toggle Desktop --}}
+                <button type="button" @click="toggleCollapse()" title="Toggle Size Sidebar"
+                    class="btn-press hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--border-color)] bg-[var(--surface)] text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] focus:outline-none lg:flex">
+                    <i class="fa-solid fa-bars-staggered text-[11px]"></i>
+                </button>
+
+                {{-- Close Mobile --}}
+                <button type="button" @click="sidebarOpen = false"
+                    class="btn-press rounded-lg p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] lg:hidden">
+                    <i class="fa-solid fa-xmark text-xs"></i>
+                </button>
+            </div>
+
+            {{-- Menu Navigasi --}}
+            <nav id="sidebar-nav-container" x-ref="sidebarNav"
+                @scroll.debounce.100ms="sessionStorage.setItem('ctc_sidebar_scroll', $event.target.scrollTop)"
+                class="min-h-0 flex-1 space-y-1 overflow-y-auto sidebar-scroll px-3 py-4" aria-label="Menu aplikasi">
+
+                {{-- Dashboard --}}
+                <a href="{{ route('dashboard') }}" @if(request()->routeIs('dashboard')) aria-current="page" @endif
+                    class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
+                    <i class="sidebar-icon fa-solid fa-gauge-high text-sm w-5 text-center shrink-0"></i>
+                    <span class="sidebar-label">Dashboard</span>
+                    <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                        Dashboard Utama
                     </div>
-                    <h1 class="mt-2 text-xl font-bold tracking-tight text-white sm:text-2xl">
-                        Pusat Persetujuan Transaksi (Approval)
-                    </h1>
-                    <p class="mt-1 text-xs text-[#E8F4EC] sm:text-sm">
-                        Verifikasi berjenjang untuk transaksi kas &amp; jurnal yang melampaui ambang batas nominal persetujuan.
-                    </p>
-                </div>
+                </a>
 
-                {{-- Filter Tab Status --}}
-                <div class="inline-flex flex-wrap gap-1 rounded-2xl bg-black/20 p-1.5 backdrop-blur-xs">
-                    <a href="{{ route('admin.approvals.index', ['status' => 'submitted']) }}"
-                       class="rounded-xl px-3.5 py-2 text-xs font-bold transition {{ $statusFilter === 'submitted' ? 'bg-amber-400 text-slate-950 shadow-sm' : 'text-white/90 hover:bg-white/10' }}">
-                        Menunggu ({{ $counts['submitted'] }})
-                    </a>
-                    <a href="{{ route('admin.approvals.index', ['status' => 'approved']) }}"
-                       class="rounded-xl px-3.5 py-2 text-xs font-bold transition {{ $statusFilter === 'approved' ? 'bg-white text-[#104B35] shadow-sm' : 'text-white/90 hover:bg-white/10' }}">
-                        Disetujui ({{ $counts['approved'] }})
-                    </a>
-                    <a href="{{ route('admin.approvals.index', ['status' => 'rejected']) }}"
-                       class="rounded-xl px-3.5 py-2 text-xs font-bold transition {{ $statusFilter === 'rejected' ? 'bg-rose-500 text-white shadow-sm' : 'text-white/90 hover:bg-white/10' }}">
-                        Ditolak ({{ $counts['rejected'] }})
-                    </a>
-                    <a href="{{ route('admin.approvals.index', ['status' => 'all']) }}"
-                       class="rounded-xl px-3.5 py-2 text-xs font-bold transition {{ $statusFilter === 'all' ? 'bg-slate-900 text-white shadow-sm' : 'text-white/90 hover:bg-white/10' }}">
-                        Semua
-                    </a>
-                </div>
-            </div>
-        </section>
+                {{-- Master Data (Khusus Superadmin) --}}
+                @role('superadmin')
+                    <p class="sidebar-section-label px-3 pt-5 pb-1.5 text-[10px]">Master Data</p>
 
-        {{-- Alert Notifikasi --}}
-        @if(session('success'))
-            <div class="flex items-center gap-3 rounded-xl border border-[#C6E4D0] bg-[#E8F4EC] p-4 text-xs font-medium text-[#104B35] shadow-sm sm:text-sm dark:border-emerald-800/60 dark:bg-emerald-950/50 dark:text-emerald-200">
-                <i class="fa-solid fa-circle-check text-[#176B45] dark:text-emerald-400 text-base"></i>
-                <span>{{ session('success') }}</span>
-            </div>
-        @endif
+                    <a href="{{ route('admin.branches.index') }}" @if(request()->routeIs('admin.branches.*')) aria-current="page" @endif
+                       class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
+                        <i class="sidebar-icon fa-solid fa-code-branch text-sm w-5 text-center shrink-0"></i>
+                        <span class="sidebar-label">Manajemen Cabang</span>
+                        <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                            Manajemen Cabang
+                        </div>
+                    </a>
 
-        @if($errors->any())
-            <div class="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-xs font-medium text-red-800 shadow-sm sm:text-sm dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200">
-                <i class="fa-solid fa-triangle-exclamation text-red-600 dark:text-rose-400 text-base"></i>
-                <span>{{ $errors->first() }}</span>
-            </div>
-        @endif
+                    <a href="{{ route('admin.users.index') }}" @if(request()->routeIs('admin.users.*')) aria-current="page" @endif
+                       class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
+                        <i class="sidebar-icon fa-solid fa-users-gear text-sm w-5 text-center shrink-0"></i>
+                        <span class="sidebar-label">Manajemen User</span>
+                        <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                            Manajemen User
+                        </div>
+                    </a>
 
-        {{-- Konfigurasi Ambang Batas Persetujuan (Khusus Superadmin) --}}
-        @role('superadmin')
-        <div class="rounded-2xl border border-[#E1E8E2] bg-white shadow-sm overflow-hidden dark:border-slate-800 dark:bg-slate-900">
-            <div class="border-b border-[#E1E8E2] bg-[#F6F8F6] px-6 py-4 dark:border-slate-800 dark:bg-slate-800/60">
-                <h2 class="text-sm font-bold text-[#202B25] dark:text-slate-100">Konfigurasi Ambang Batas Persetujuan (Khusus Superadmin)</h2>
-                <p class="text-xs text-[#68756D] mt-0.5 dark:text-slate-400">
-                    Transaksi dengan nominal &ge; batas minimum otomatis berstatus <span class="font-bold text-amber-700 dark:text-amber-400">submitted</span> dan memerlukan persetujuan Kepala Cabang / Superadmin.
-                </p>
-            </div>
-            <form action="{{ route('admin.approvals.settings.update') }}" method="POST" class="p-6">
-                @csrf
-                @method('PUT')
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    @foreach($settings as $index => $setting)
-                        <div class="rounded-xl border border-[#E1E8E2] bg-[#F6F8F6]/60 p-4 space-y-2.5 dark:border-slate-700 dark:bg-slate-800/50">
-                            <input type="hidden" name="settings[{{ $index }}][id]" value="{{ $setting->id }}">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-extrabold uppercase tracking-wider text-[#104B35] dark:text-emerald-400">
-                                    {{ str_replace('_', ' ', $setting->module) }}
-                                </span>
-                                <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#202B25] dark:text-slate-200 cursor-pointer">
-                                    <input type="checkbox" name="settings[{{ $index }}][is_active]" value="1"
-                                           {{ $setting->is_active ? 'checked' : '' }}
-                                           class="rounded border-[#E1E8E2] text-[#176B45] focus:ring-[#176B45] dark:border-slate-600 dark:bg-slate-900">
-                                    Aktif
-                                </label>
-                            </div>
-                            <div>
-                                <label class="block text-[11px] font-semibold text-[#68756D] dark:text-slate-400 mb-1">Batas Minimum Nominal (Rp)</label>
-                                <input type="number" step="1000" min="0"
-                                       name="settings[{{ $index }}][min_amount]"
-                                       value="{{ (int) $setting->min_amount }}"
-                                       class="w-full rounded-xl border border-[#E1E8E2] bg-white px-3 py-2 font-mono text-sm font-bold text-[#202B25] focus:border-[#176B45] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-                            </div>
-                            <p class="text-[11px] text-[#68756D] dark:text-slate-400">
-                                Terakhir diubah: {{ $setting->updater->name ?? 'Sistem' }}
+                    <a href="{{ route('admin.chart-of-accounts.index') }}" @if(request()->routeIs('admin.chart-of-accounts.*')) aria-current="page" @endif
+                       class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
+                        <i class="sidebar-icon fa-solid fa-folder-tree text-sm w-5 text-center shrink-0"></i>
+                        <span class="sidebar-label">Rekening (COA)</span>
+                        <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                            Rekening (COA)
+                        </div>
+                    </a>
+                @endrole
+
+                {{-- Akuntansi & Transaksi (Superadmin, Kepala Cabang, Akuntan) --}}
+                @hasanyrole('superadmin|kepala_cabang|akuntan')
+                    <p class="sidebar-section-label px-3 pt-5 pb-1.5 text-[10px]">Akuntansi &amp; Transaksi</p>
+
+                    <a href="{{ route('admin.journals.index') }}" @if(request()->routeIs('admin.journals.index')) aria-current="page" @endif
+                       class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
+                        <i class="sidebar-icon fa-solid fa-book-journal-whills text-sm w-5 text-center shrink-0"></i>
+                        <span class="sidebar-label">Jurnal Umum</span>
+                        <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                            Jurnal Umum
+                        </div>
+                    </a>
+
+                    <a href="{{ route('admin.journals.reversals.index') }}" @if(request()->routeIs('admin.journals.reversals.index')) aria-current="page" @endif
+                       class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
+                        <i class="sidebar-icon fa-solid fa-arrow-rotate-left text-sm w-5 text-center shrink-0"></i>
+                        <span class="sidebar-label">Jurnal Pembalikan</span>
+                        <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                            Jurnal Pembalikan
+                        </div>
+                    </a>
+
+                    <a href="{{ route('admin.bank-reconciliations.index') }}" @if(request()->routeIs('admin.bank-reconciliations.*')) aria-current="page" @endif
+                       class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
+                        <i class="sidebar-icon fa-solid fa-building-columns text-sm w-5 text-center shrink-0"></i>
+                        <span class="sidebar-label">Rekonsiliasi Bank</span>
+                        <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                            Rekonsiliasi Bank
+                        </div>
+                    </a>
+
+                    <a href="{{ route('admin.adjustments.index') }}" @if(request()->routeIs('admin.adjustments.*')) aria-current="page" @endif
+                       class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
+                        <i class="sidebar-icon fa-solid fa-sliders text-sm w-5 text-center shrink-0"></i>
+                        <span class="sidebar-label">Jurnal Penyesuaian</span>
+                        <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                            Jurnal Penyesuaian
+                        </div>
+                    </a>
+
+                    <a href="{{ route('admin.taxes.index') }}" @if(request()->routeIs('admin.taxes.*', 'admin.reports.tax*')) aria-current="page" @endif
+                       class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
+                        <i class="sidebar-icon fa-solid fa-file-invoice-dollar text-sm w-5 text-center shrink-0"></i>
+                        <span class="sidebar-label">Perpajakan</span>
+                        <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                            Perpajakan (PPN &amp; PPh)
+                        </div>
+                    </a>
+
+                    {{-- Operasional & Kontrol --}}
+                    <p class="sidebar-section-label px-3 pt-5 pb-1.5 text-[10px]">Operasional &amp; Kontrol</p>
+
+                    <a href="{{ route('admin.cash-transactions.index') }}" @if(request()->routeIs('admin.cash-transactions.*')) aria-current="page" @endif
+                       class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
+                        <i class="sidebar-icon fa-solid fa-wallet text-sm w-5 text-center shrink-0"></i>
+                        <span class="sidebar-label">Transaksi Kas</span>
+                        <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                            Transaksi Kas &amp; Bank
+                        </div>
+                    </a>
+
+                    <a href="{{ route('admin.payrolls.index') }}" @if(request()->routeIs('admin.payrolls.*', 'admin.reports.payroll*')) aria-current="page" @endif
+                       class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
+                        <i class="sidebar-icon fa-solid fa-money-check-dollar text-sm w-5 text-center shrink-0"></i>
+                        <span class="sidebar-label">Penggajian (Payroll)</span>
+                        <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                            Penggajian (Payroll)
+                        </div>
+                    </a>
+
+                    {{-- Pusat Persetujuan (Approval Workflow) --}}
+                    @php
+                        $pendingApprovalsCount = \App\Models\CashTransaction::where('status', 'submitted')->count()
+                            + \App\Models\Journal::where('status', 'submitted')->count();
+                    @endphp
+                    <a href="{{ route('admin.approvals.index') }}" @if(request()->routeIs('admin.approvals.*')) aria-current="page" @endif
+                       class="sidebar-link relative group flex items-center justify-between rounded-xl py-2.5 text-xs font-semibold">
+                        <span class="flex items-center min-w-0">
+                            <i class="sidebar-icon fa-solid fa-stamp text-sm w-5 text-center shrink-0"></i>
+                            <span class="sidebar-label">Pusat Approval</span>
+                        </span>
+                        @if($pendingApprovalsCount > 0)
+                            <span class="sidebar-label ml-auto rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-2xs">
+                                {{ $pendingApprovalsCount }}
+                            </span>
+                        @endif
+                        <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                            Pusat Approval ({{ $pendingApprovalsCount }})
+                        </div>
+                    </a>
+
+                    {{-- Laporan Keuangan --}}
+                    <p class="sidebar-section-label px-3 pt-5 pb-1.5 text-[10px]">Laporan Keuangan</p>
+
+                    <a href="{{ route('admin.reports.general-ledger') }}" @if(request()->routeIs('admin.reports.general-ledger*')) aria-current="page" @endif
+                       class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
+                        <i class="sidebar-icon fa-solid fa-book text-sm w-5 text-center shrink-0"></i>
+                        <span class="sidebar-label">Buku Besar</span>
+                        <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                            Laporan Buku Besar
+                        </div>
+                    </a>
+
+                    <a href="{{ route('admin.reports.profit-loss') }}" @if(request()->routeIs('admin.reports.profit-loss*')) aria-current="page" @endif
+                       class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
+                        <i class="sidebar-icon fa-solid fa-chart-line text-sm w-5 text-center shrink-0"></i>
+                        <span class="sidebar-label">Laba Rugi</span>
+                        <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                            Laporan Laba Rugi
+                        </div>
+                    </a>
+
+                    <a href="{{ route('admin.reports.balance-sheet') }}" @if(request()->routeIs('admin.reports.balance-sheet*')) aria-current="page" @endif
+                       class="sidebar-link relative group flex items-center rounded-xl py-2.5 text-xs font-semibold">
+                        <i class="sidebar-icon fa-solid fa-scale-balanced text-sm w-5 text-center shrink-0"></i>
+                        <span class="sidebar-label">Neraca</span>
+                        <div class="sidebar-tooltip hidden absolute left-full ml-3 px-3 py-1.5 bg-slate-900 border border-neutral-700 text-white text-xs font-semibold rounded-xl shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                            Laporan Neraca
+                        </div>
+                    </a>
+                @endhasanyrole
+
+            </nav>
+
+            {{-- Profil User Bottom Card --}}
+            <div class="border-t border-[var(--sidebar-border)] p-3 shrink-0">
+                <div class="sidebar-user-card flex items-center rounded-xl p-2 transition-colors"
+                style="background-color: var(--user-card-bg); border: 1px solid var(--user-card-border);">
+                    <div class="sidebar-user-info flex items-center gap-2.5 min-w-0">
+                        <div class="w-7 h-7 rounded-lg text-white font-extrabold flex items-center justify-center text-xs shrink-0 shadow-xs"
+                        style="background-color: var(--user-card-avatar-bg);" title="{{ $currentUser?->name }}">
+                            {{ strtoupper(substr($currentUser?->name ?? 'A', 0, 1)) }}
+                        </div>
+                        <div class="sidebar-user-text min-w-0 leading-tight">
+                            <p class="text-xs font-bold truncate" style="color: var(--user-card-name-text);">{{ $currentUser?->name }}</p>
+                            <p class="text-[10px] capitalize font-medium truncate" style="color: var(--text-secondary);">
+                                {{ $roleBadgeText }}
                             </p>
                         </div>
-                    @endforeach
+                    </div>
                 </div>
-                <div class="mt-4 flex justify-end">
-                    <button type="submit" class="rounded-xl bg-[#176B45] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#104B35] cursor-pointer">
-                        Simpan Pengaturan Batas
+            </div>
+
+        </aside>
+
+        {{-- Main Area --}}
+        <div class="flex min-h-screen min-w-0 flex-1 flex-col">
+
+            {{-- Topbar Header --}}
+            <header class="app-topbar sticky top-0 z-30 flex min-h-[4.25rem] items-center justify-between gap-2 border-b px-3.5 shadow-sm backdrop-blur sm:px-5 lg:px-7">
+                <div class="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                    <button type="button" @click="sidebarOpen = true" aria-label="Buka navigasi"
+                        class="btn-press flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-color)] bg-[var(--surface)] text-[#176B45] dark:text-neutral-200 hover:bg-[var(--bg-main)] focus:outline-none lg:hidden">
+                        <i class="fa-solid fa-bars text-base"></i>
                     </button>
+
+                    <div class="min-w-0">
+                        <p class="truncate text-xs font-bold text-[var(--text-primary)] sm:text-base">Sistem Keuangan &amp; Payroll</p>
+                        <p class="hidden truncate text-xs text-[var(--text-secondary)] md:block">CTC General Ledger — Dual Theme Edition</p>
+                    </div>
                 </div>
-            </form>
-        </div>
-        @endrole
 
-        {{-- Tabel 1: Antrean Transaksi Kas & Bank --}}
-        <div class="rounded-2xl border border-[#E1E8E2] bg-white shadow-sm overflow-hidden dark:border-slate-800 dark:bg-slate-900">
-            <div class="border-b border-[#E1E8E2] bg-[#F6F8F6] px-6 py-4 flex items-center justify-between dark:border-slate-800 dark:bg-slate-800/60">
-                <h2 class="text-sm font-bold text-[#202B25] dark:text-slate-100">1. Antrean Transaksi Kas &amp; Bank</h2>
-                <span class="text-xs font-semibold text-[#68756D] dark:text-slate-400">{{ $cashTransactions->count() }} transaksi</span>
-            </div>
-            <div class="w-full overflow-x-auto">
-                <table class="w-full min-w-[850px] text-left">
-                    <thead class="bg-[#F6F8F6]/70 border-b border-[#E1E8E2] dark:bg-slate-800/40 dark:border-slate-800">
-                        <tr class="text-[11px] font-semibold uppercase tracking-wider text-[#68756D] dark:text-slate-400">
-                            <th class="py-3.5 px-5">Tanggal &amp; Cabang</th>
-                            <th class="py-3.5 px-4">Jenis &amp; Keterangan</th>
-                            <th class="py-3.5 px-4 text-right">Nominal</th>
-                            <th class="py-3.5 px-4">Pengaju (Maker)</th>
-                            <th class="py-3.5 px-4 text-center">Status</th>
-                            <th class="py-3.5 px-5 text-right">Aksi Persetujuan</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-[#E1E8E2] text-sm dark:divide-slate-800">
-                        @forelse($cashTransactions as $trx)
-                            @php $isSelf = (int) $trx->created_by === (int) auth()->id(); @endphp
-                            <tr class="hover:bg-[#F6F8F6] dark:hover:bg-slate-800/50">
-                                <td class="py-3.5 px-5 whitespace-nowrap">
-                                    <div class="font-semibold text-[#202B25] dark:text-slate-100">{{ \Carbon\Carbon::parse($trx->transaction_date)->format('d M Y') }}</div>
-                                    <div class="text-xs text-[#68756D] dark:text-slate-400">{{ $trx->branch->name ?? 'Semua Cabang' }}</div>
-                                </td>
-                                <td class="py-3.5 px-4">
-                                    <span class="inline-block rounded-md px-2 py-0.5 text-[10px] font-bold uppercase {{ $trx->type === 'in' ? 'bg-[#E8F4EC] text-[#176B45] dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' }}">
-                                        {{ $trx->type === 'in' ? 'Kas Masuk' : 'Kas Keluar' }}
-                                    </span>
-                                    <div class="font-semibold text-[#202B25] dark:text-slate-100 mt-0.5">{{ $trx->account->name ?? '-' }}</div>
-                                    <div class="text-xs text-[#68756D] dark:text-slate-400">{{ $trx->description }}</div>
-                                    @if($trx->status === 'rejected' && $trx->rejection_reason)
-                                        <div class="mt-1 text-[11px] font-medium text-red-600 dark:text-rose-400">
-                                            Alasan: {{ $trx->rejection_reason }}
-                                        </div>
-                                    @endif
-                                </td>
-                                <td class="py-3.5 px-4 text-right font-mono text-xs font-bold tabular-nums text-[#202B25] dark:text-slate-100 whitespace-nowrap">
-                                    Rp {{ number_format($trx->amount, 0, ',', '.') }}
-                                </td>
-                                <td class="py-3.5 px-4 whitespace-nowrap">
-                                    <div class="font-semibold text-[#202B25] dark:text-slate-100 text-xs">{{ $trx->creator->name ?? '-' }}</div>
-                                    <div class="text-[11px] text-[#68756D] dark:text-slate-400">{{ $trx->created_at?->diffForHumans() }}</div>
-                                </td>
-                                <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                                    @if($trx->status === 'submitted')
-                                        <span class="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">Menunggu Approval</span>
-                                    @elseif($trx->status === 'approved')
-                                        <span class="rounded-full bg-[#E8F4EC] px-2.5 py-1 text-[11px] font-bold text-[#176B45] dark:bg-emerald-500/20 dark:text-emerald-300">Disetujui</span>
-                                        <div class="text-[10px] text-[#68756D] dark:text-slate-400 mt-0.5">oleh {{ $trx->approver->name ?? '-' }}</div>
-                                    @else
-                                        <span class="rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-bold text-red-700 dark:bg-rose-500/20 dark:text-rose-300">Ditolak</span>
-                                    @endif
-                                </td>
-                                <td class="py-3.5 px-5 text-right whitespace-nowrap">
-                                    @if($trx->status === 'submitted')
-                                        @hasanyrole('superadmin|kepala_cabang')
-                                            @if($isSelf)
-                                                <span class="rounded-lg bg-[#F6F8F6] px-2.5 py-1 text-[11px] font-semibold text-[#68756D] border border-[#E1E8E2] dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700" title="Pembuat tidak boleh menyetujui transaksi sendiri">
-                                                    Menunggu Approver Lain
-                                                </span>
-                                            @else
-                                                <div class="inline-flex items-center gap-2">
-                                                    <form action="{{ route('admin.approvals.approve', ['type' => 'cash', 'id' => $trx->id]) }}" method="POST">
-                                                        @csrf
-                                                        <button type="submit" onclick="return confirm('Setujui transaksi kas ini?')"
-                                                                class="rounded-lg bg-[#176B45] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#104B35] cursor-pointer">
-                                                            Setujui
-                                                        </button>
-                                                    </form>
-                                                    <button type="button"
-                                                            data-type="cash"
-                                                            data-id="{{ $trx->id }}"
-                                                            onclick="openRejectModal(this.dataset.type, this.dataset.id)"
-                                                            class="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600 border border-red-200 transition hover:bg-red-100 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 dark:hover:bg-rose-500/25 cursor-pointer">
-                                                        Tolak
-                                                    </button>
-                                                </div>
-                                            @endif
-                                        @else
-                                            <span class="text-xs italic text-[#68756D] dark:text-slate-400">Menunggu Kepala Cabang</span>
-                                        @endhasanyrole
-                                    @else
-                                        <span class="text-xs text-[#68756D] dark:text-slate-500">-</span>
-                                    @endif
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="6" class="py-10 text-center text-xs text-[#68756D] dark:text-slate-400">
-                                    Tidak ada transaksi kas &amp; bank pada filter status ini.
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        {{-- Tabel 2: Antrean Jurnal Umum & Penyesuaian --}}
-        <div class="rounded-2xl border border-[#E1E8E2] bg-white shadow-sm overflow-hidden dark:border-slate-800 dark:bg-slate-900">
-            <div class="border-b border-[#E1E8E2] bg-[#F6F8F6] px-6 py-4 flex items-center justify-between dark:border-slate-800 dark:bg-slate-800/60">
-                <h2 class="text-sm font-bold text-[#202B25] dark:text-slate-100">2. Antrean Jurnal Umum &amp; Penyesuaian</h2>
-                <span class="text-xs font-semibold text-[#68756D] dark:text-slate-400">{{ $journals->count() }} jurnal</span>
-            </div>
-            <div class="w-full overflow-x-auto">
-                <table class="w-full min-w-[850px] text-left">
-                    <thead class="bg-[#F6F8F6]/70 border-b border-[#E1E8E2] dark:bg-slate-800/40 dark:border-slate-800">
-                        <tr class="text-[11px] font-semibold uppercase tracking-wider text-[#68756D] dark:text-slate-400">
-                            <th class="py-3.5 px-5">No. Jurnal &amp; Tanggal</th>
-                            <th class="py-3.5 px-4">Deskripsi &amp; Akun</th>
-                            <th class="py-3.5 px-4 text-right">Total Nominal</th>
-                            <th class="py-3.5 px-4">Pengaju (Maker)</th>
-                            <th class="py-3.5 px-4 text-center">Status</th>
-                            <th class="py-3.5 px-5 text-right">Aksi Persetujuan</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-[#E1E8E2] text-sm dark:divide-slate-800">
-                        @forelse($journals as $journal)
-                            @php
-                                $isSelf = (int) $journal->created_by === (int) auth()->id();
-                                $totalDebit = $journal->details->sum('debit');
-                            @endphp
-                            <tr class="hover:bg-[#F6F8F6] dark:hover:bg-slate-800/50">
-                                <td class="py-3.5 px-5 whitespace-nowrap">
-                                    <div class="font-bold text-[#202B25] dark:text-slate-100">{{ $journal->journal_number ?? 'JRN-' . $journal->id }}</div>
-                                    <div class="text-xs text-[#68756D] dark:text-slate-400">{{ \Carbon\Carbon::parse($journal->journal_date)->format('d M Y') }} &bull; {{ $journal->branch->name ?? 'Pusat' }}</div>
-                                </td>
-                                <td class="py-3.5 px-4">
-                                    <div class="font-semibold text-[#202B25] dark:text-slate-100">{{ $journal->description }}</div>
-                                    <div class="mt-1 space-y-0.5 text-xs text-[#68756D] dark:text-slate-400">
-                                        @foreach($journal->details as $detail)
-                                            <div>
-                                                {{ $detail->account->code ?? '' }} {{ $detail->account->name ?? '' }}:
-                                                @if($detail->debit > 0)
-                                                    <span class="font-semibold text-[#176B45] dark:text-emerald-400">D Rp {{ number_format($detail->debit, 0, ',', '.') }}</span>
-                                                @else
-                                                    <span class="font-semibold text-blue-700 dark:text-sky-400">K Rp {{ number_format($detail->credit, 0, ',', '.') }}</span>
-                                                @endif
-                                            </div>
+                <div class="flex items-center justify-end gap-2.5 shrink-0">
+                    {{-- Switcher Cabang Aktif (Khusus Superadmin untuk Konsolidasi) --}}
+                    @role('superadmin')
+                        @php($navBranches = \App\Models\Branch::where('is_active', true)->orderBy('name')->get())
+                        @if($navBranches->isNotEmpty())
+                            <form action="{{ route('admin.switch-branch') }}" method="POST" class="hidden md:flex items-center">
+                                @csrf
+                                <div class="relative flex items-center">
+                                    <i class="fa-solid fa-code-branch text-[11px] text-[#176B45] dark:text-emerald-400 absolute left-3 pointer-events-none"></i>
+                                    <select name="branch_id" onchange="this.form.submit()" aria-label="Pilih Cabang Aktif"
+                                        class="h-9 rounded-xl border border-[var(--border-color)] bg-[var(--surface)] pl-8 pr-7 text-xs font-semibold text-[var(--text-primary)] focus:border-[#176B45] focus:outline-none cursor-pointer">
+                                        <option value="">Semua Cabang (Konsolidasi)</option>
+                                        @foreach($navBranches as $navBranch)
+                                            <option value="{{ $navBranch->id }}" {{ session('active_branch_id') == $navBranch->id ? 'selected' : '' }}>
+                                                {{ $navBranch->code }} - {{ $navBranch->name }}
+                                            </option>
                                         @endforeach
-                                    </div>
-                                    @if($journal->status === 'rejected' && $journal->rejection_reason)
-                                        <div class="mt-1 text-[11px] font-medium text-red-600 dark:text-rose-400">
-                                            Alasan: {{ $journal->rejection_reason }}
-                                        </div>
-                                    @endif
-                                </td>
-                                <td class="py-3.5 px-4 text-right font-mono text-xs font-bold tabular-nums text-[#202B25] dark:text-slate-100 whitespace-nowrap">
-                                    Rp {{ number_format($totalDebit, 0, ',', '.') }}
-                                </td>
-                                <td class="py-3.5 px-4 whitespace-nowrap">
-                                    <div class="font-semibold text-[#202B25] dark:text-slate-100 text-xs">{{ $journal->creator->name ?? '-' }}</div>
-                                    <div class="text-[11px] text-[#68756D] dark:text-slate-400">{{ $journal->created_at?->diffForHumans() }}</div>
-                                </td>
-                                <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                                    @if($journal->status === 'submitted')
-                                        <span class="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">Menunggu Approval</span>
-                                    @elseif($journal->status === 'approved')
-                                        <span class="rounded-full bg-[#E8F4EC] px-2.5 py-1 text-[11px] font-bold text-[#176B45] dark:bg-emerald-500/20 dark:text-emerald-300">Disetujui</span>
-                                        <div class="text-[10px] text-[#68756D] dark:text-slate-400 mt-0.5">oleh {{ $journal->approver->name ?? '-' }}</div>
-                                    @else
-                                        <span class="rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-bold text-red-700 dark:bg-rose-500/20 dark:text-rose-300">Ditolak</span>
-                                    @endif
-                                </td>
-                                <td class="py-3.5 px-5 text-right whitespace-nowrap">
-                                    @if($journal->status === 'submitted')
-                                        @hasanyrole('superadmin|kepala_cabang')
-                                            @if($isSelf)
-                                                <span class="rounded-lg bg-[#F6F8F6] px-2.5 py-1 text-[11px] font-semibold text-[#68756D] border border-[#E1E8E2] dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
-                                                    Menunggu Approver Lain
-                                                </span>
-                                            @else
-                                                <div class="inline-flex items-center gap-2">
-                                                    <form action="{{ route('admin.approvals.approve', ['type' => 'journal', 'id' => $journal->id]) }}" method="POST">
-                                                        @csrf
-                                                        <button type="submit" onclick="return confirm('Setujui jurnal ini?')"
-                                                                class="rounded-lg bg-[#176B45] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#104B35] cursor-pointer">
-                                                            Setujui
-                                                        </button>
-                                                    </form>
-                                                    <button type="button"
-                                                            data-type="journal"
-                                                            data-id="{{ $journal->id }}"
-                                                            onclick="openRejectModal(this.dataset.type, this.dataset.id)"
-                                                            class="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600 border border-red-200 transition hover:bg-red-100 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 dark:hover:bg-rose-500/25 cursor-pointer">
-                                                        Tolak
-                                                    </button>
-                                                </div>
-                                            @endif
-                                        @else
-                                            <span class="text-xs italic text-[#68756D] dark:text-slate-400">Menunggu Kepala Cabang</span>
-                                        @endhasanyrole
-                                    @else
-                                        <span class="text-xs text-[#68756D] dark:text-slate-500">-</span>
-                                    @endif
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="6" class="py-10 text-center text-xs text-[#68756D] dark:text-slate-400">
-                                    Tidak ada jurnal pada filter status ini.
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </div>
+                                    </select>
+                                </div>
+                            </form>
+                        @endif
+                    @else
+                        {{-- Info Cabang Terkunci untuk Kepala Cabang & Akuntan --}}
+                        @if($currentUser?->branch)
+                            <div class="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)]">
+                                <i class="fa-solid fa-location-dot text-[#176B45] dark:text-emerald-400 text-[11px]"></i>
+                                <span>{{ $currentUser->branch->code }} - {{ $currentUser->branch->name }}</span>
+                            </div>
+                        @endif
+                    @endrole
 
-    </main>
-</div>
+                    {{-- Dual Theme Switcher Toggle (Light/Dark) --}}
+                    <button type="button" @click="toggleTheme()" title="Ubah Tema (Light/Dark)"
+                        class="btn-press relative flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-color)] bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--bg-main)] focus:outline-none">
+                        <i x-show="!darkMode" class="fa-solid fa-moon text-sm"></i>
+                        <i x-show="darkMode" class="fa-solid fa-sun text-sm text-amber-400" x-cloak></i>
+                    </button>
 
-{{-- Modal Alasan Penolakan --}}
-<div id="rejectModal" class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/60 backdrop-blur-md p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-[#E1E8E2] space-y-4 dark:bg-slate-900 dark:border-slate-700">
-        <div class="pb-3 border-b border-[#E1E8E2] dark:border-slate-800">
-            <h3 class="text-base font-bold text-[#202B25] dark:text-slate-100">Tolak Pengajuan Transaksi</h3>
+                    <div class="h-5 w-px bg-[var(--border-color)] hidden sm:block"></div>
+
+                    {{-- User Dropdown Topbar Kanan Atas --}}
+                    <div class="relative" x-data="{ userMenuOpen: false }" @click.outside="userMenuOpen = false" @keydown.escape.window="userMenuOpen = false">
+                        <button type="button" @click="userMenuOpen = !userMenuOpen"
+                            :aria-expanded="userMenuOpen"
+                            aria-haspopup="true"
+                            class="btn-press inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-2xs transition-all cursor-pointer {{ request()->routeIs('profile.*') ? 'border-[#176B45] dark:border-emerald-400 ring-2 ring-[#176B45]/20 dark:ring-emerald-400/20 bg-emerald-50 dark:bg-slate-800' : 'border-gray-300 dark:border-slate-700 bg-gray-100 hover:bg-gray-200/80 dark:bg-slate-800/90 dark:hover:bg-slate-800' }}">
+                            <span class="hidden sm:inline-block font-bold text-gray-800 dark:text-slate-100 text-xs max-w-[140px] md:max-w-[200px] lg:max-w-none truncate">
+                                {{ $currentUser?->name }}
+                            </span>
+                            <span class="rounded-md bg-[#176B45] dark:bg-emerald-500 text-white dark:text-slate-950 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider shrink-0 shadow-xs">
+                                {{ $roleBadgeText }}
+                            </span>
+                            <i class="fa-solid fa-chevron-down text-[10px] text-gray-600 dark:text-slate-400 transition-transform duration-200"
+                            :class="userMenuOpen ? 'rotate-180' : ''"></i>
+                        </button>
+
+                        {{-- Dropdown Menu --}}
+                        <div x-cloak x-show="userMenuOpen"
+                            x-transition:enter="transition ease-out duration-150"
+                            x-transition:enter-start="opacity-0 scale-95 -translate-y-1"
+                            x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                            x-transition:leave="transition ease-in duration-100"
+                            x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                            x-transition:leave-end="opacity-0 scale-95 -translate-y-1"
+                            class="absolute right-0 mt-2 w-56 origin-top-right rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl shadow-black/15 dark:shadow-black/60 ring-1 ring-black/5 dark:ring-white/10 z-50">
+
+                            <div class="px-3 py-2 border-b border-gray-100 dark:border-slate-800 mb-1">
+                                <p class="text-xs font-bold text-gray-900 dark:text-slate-100 truncate">{{ $currentUser?->name }}</p>
+                                <p class="text-[11px] text-gray-500 dark:text-slate-400 truncate">{{ $currentUser?->email }}</p>
+                            </div>
+
+                            <a href="{{ route('profile.edit') }}"
+                            class="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors {{ request()->routeIs('profile.*') ? 'bg-emerald-50 dark:bg-emerald-500/15 text-[#176B45] dark:text-emerald-300' : 'text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-800' }}">
+                                <i class="fa-solid fa-user-gear w-4 text-center text-[#176B45] dark:text-emerald-400"></i>
+                                <span>Profil Saya</span>
+                            </a>
+
+                            <div class="my-1 border-t border-gray-100 dark:border-slate-800"></div>
+
+                            <form action="{{ route('logout') }}" method="POST">
+                                @csrf
+                                <button type="submit"
+                                    class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15 transition-colors cursor-pointer">
+                                    <i class="fa-solid fa-right-from-bracket w-4 text-center"></i>
+                                    <span>Keluar (Logout)</span>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            {{-- Content Area --}}
+            <main id="app-main" class="feature-page min-w-0 flex-1 overflow-x-hidden">
+                @yield('content')
+            </main>
+
+            <footer class="border-t border-[var(--border-color)] bg-[var(--surface)] px-4 py-3 text-center text-xs text-[var(--text-secondary)] sm:px-6">
+                CTC General Ledger <span class="mx-1">&middot;</span> Sistem Keuangan &amp; Payroll
+            </footer>
         </div>
-        <form id="rejectForm" method="POST" class="space-y-4">
-            @csrf
-            <div>
-                <label class="block text-xs font-semibold text-[#68756D] dark:text-slate-400 mb-1">Alasan Penolakan</label>
-                <textarea name="rejection_reason" rows="3" required
-                          placeholder="Tuliskan alasan penolakan agar pengaju dapat memperbaiki transaksi..."
-                          class="w-full rounded-xl border border-[#E1E8E2] px-3 py-2 text-sm focus:border-red-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"></textarea>
-            </div>
-            <div class="flex justify-end gap-2 pt-2 border-t border-[#E1E8E2] dark:border-slate-800">
-                <button type="button" onclick="closeRejectModal()"
-                        class="rounded-xl bg-[#F6F8F6] px-4 py-2 text-xs font-semibold text-[#68756D] hover:bg-[#E1E8E2] dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 cursor-pointer">
-                    Batal
-                </button>
-                <button type="submit"
-                        class="rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700 cursor-pointer">
-                    Konfirmasi Tolak
-                </button>
-            </div>
-        </form>
     </div>
-</div>
 
-<script>
-    function openRejectModal(type, id) {
-        const modal = document.getElementById('rejectModal');
-        const form = document.getElementById('rejectForm');
-        form.action = `/admin/approvals/${type}/${id}/reject`;
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-    }
-
-    function closeRejectModal() {
-        const modal = document.getElementById('rejectModal');
-        modal.classList.add('hidden');
-        modal.classList.remove('flex');
-    }
-</script>
-@endsection
+    @yield('scripts')
+</body>
+</html>

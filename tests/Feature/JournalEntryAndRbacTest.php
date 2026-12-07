@@ -6,7 +6,6 @@ use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -25,7 +24,6 @@ class JournalEntryAndRbacTest extends TestCase
     {
         parent::setUp();
 
-        $this->withoutMiddleware(ValidateCsrfToken::class);
         $this->seed(RolePermissionSeeder::class);
 
         $this->branch = Branch::create([
@@ -39,27 +37,28 @@ class JournalEntryAndRbacTest extends TestCase
             'is_active'         => true,
             'email_verified_at' => now(),
         ]);
-        $this->superadmin->assignRole('superadmin');
+        $this->superadmin->assignSystemRole('superadmin');
 
         $this->kepalaCabang = User::factory()->create([
             'branch_id'         => $this->branch->id,
             'is_active'         => true,
             'email_verified_at' => now(),
         ]);
-        $this->kepalaCabang->assignRole('kepala_cabang');
+        $this->kepalaCabang->assignSystemRole('kepala_cabang');
 
         $this->akuntan = User::factory()->create([
             'branch_id'         => $this->branch->id,
             'is_active'         => true,
             'email_verified_at' => now(),
         ]);
-        $this->akuntan->assignRole('akuntan');
+        $this->akuntan->assignSystemRole('akuntan');
 
         $this->cashAccount = ChartOfAccount::create([
             'code'           => '1101',
             'name'           => 'Kas Besar',
             'type'           => 'asset',
             'normal_balance' => 'debit',
+            'is_active'      => true,
         ]);
 
         $this->capitalAccount = ChartOfAccount::create([
@@ -67,6 +66,7 @@ class JournalEntryAndRbacTest extends TestCase
             'name'           => 'Modal Disetor',
             'type'           => 'equity',
             'normal_balance' => 'credit',
+            'is_active'      => true,
         ]);
     }
 
@@ -75,8 +75,9 @@ class JournalEntryAndRbacTest extends TestCase
         $response = $this->actingAs($this->akuntan)
             ->post(route('admin.journals.store'), [
                 'journal_date' => now()->toDateString(),
+                'branch_id'    => $this->branch->id,
                 'description'  => 'Setoran Modal Awal',
-                'entries'      => [
+                'items'        => [
                     [
                         'account_id' => $this->cashAccount->id,
                         'debit'      => 10000000,
@@ -90,6 +91,7 @@ class JournalEntryAndRbacTest extends TestCase
                 ],
             ]);
 
+        $response->assertSessionHasNoErrors();
         $response->assertRedirect();
         $this->assertDatabaseHas('journals', [
             'description' => 'Setoran Modal Awal',
@@ -102,8 +104,9 @@ class JournalEntryAndRbacTest extends TestCase
         $response = $this->actingAs($this->akuntan)
             ->post(route('admin.journals.store'), [
                 'journal_date' => now()->toDateString(),
+                'branch_id'    => $this->branch->id,
                 'description'  => 'Jurnal Tidak Balance',
-                'entries'      => [
+                'items'        => [
                     [
                         'account_id' => $this->cashAccount->id,
                         'debit'      => 10000000,

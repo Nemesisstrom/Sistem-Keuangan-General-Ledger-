@@ -36,7 +36,7 @@ class ApprovalController extends Controller
                 ->get()
             : collect();
 
-        $settings = ApprovalSetting::with('updater')->orderBy('module')->get();
+        $settings = ApprovalSetting::with('updater')->orderBy('module_key')->get();
 
         $counts = [
             'submitted' => CashTransaction::where('status', 'submitted')->count()
