@@ -2,38 +2,42 @@
 
 namespace App\Traits;
 
-use App\Models\Branch;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 trait BelongsToBranch
 {
     protected static function bootBelongsToBranch(): void
     {
-        static::creating(function (Model $model) {
-            if (auth()->check() && !$model->branch_id) {
-                $model->branch_id = session('active_branch_id') ?? auth()->user()->branch_id;
-            }
-        });
-
         static::addGlobalScope('branch', function (Builder $builder) {
-            if (auth()->check()) {
-                $user = auth()->user();
-                $table = $builder->getQuery()->from;
+            if (!Auth::check()) {
+                return;
+            }
 
-                if ($user->hasAnyRole(['admin', 'akuntan'])) {
-                    if (session()->has('active_branch_id') && session('active_branch_id')) {
-                        $builder->where("{$table}.branch_id", session('active_branch_id'));
-                    }
-                } elseif ($user->branch_id) {
-                    $builder->where("{$table}.branch_id", $user->branch_id);
+            $user = Auth::user();
+            $table = $builder->getModel()->getTable();
+
+            if ($user->hasRole('superadmin')) {
+                $activeBranchId = session('active_branch_id');
+                if ($activeBranchId) {
+                    $builder->where("{$table}.branch_id", $activeBranchId);
                 }
+                return;
+            }
+
+            // Kepala Cabang & Akuntan terkunci pada cabang masing-masing
+            if ($user->branch_id) {
+                $builder->where("{$table}.branch_id", $user->branch_id);
             }
         });
-    }
 
-    public function branch()
-    {
-        return $this->belongsTo(Branch::class);
+        static::creating(function ($model) {
+            if (Auth::check() && empty($model->branch_id)) {
+                $user = Auth::user();
+                $model->branch_id = $user->hasRole('superadmin')
+                    ? (session('active_branch_id') ?? $user->branch_id)
+                    : $user->branch_id;
+            }
+        });
     }
 }

@@ -5,168 +5,112 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
+use App\Models\Branch;
 use App\Models\User;
 use Illuminate\Auth\Events\Registered;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class AuthController extends Controller
 {
-    private const REGISTRATION_ROLE = 'staff';
-    private const REGISTRATION_BASE_SALARY = 0;
-
-    // --- WEB UI METHODS ---
-    public function showLoginForm()
+    public function showLoginForm(): View
     {
         return view('auth.login');
     }
 
-    public function showRegisterForm()
+    public function loginWeb(LoginRequest $request): RedirectResponse
     {
-        return view('auth.register');
-    }
+        $credentials = [
+            'email'    => strtolower(trim($request->input('email'))),
+            'password' => $request->input('password'),
+        ];
 
-    public function loginWeb(LoginRequest $request)
-    {
-        $credentials = $request->only(['email', 'password']);
-        $selectedRole = strtolower($request->input('role', ''));
+        $remember = $request->boolean('remember');
 
-        if (Auth::attempt($credentials, $request->boolean('remember'))) {
-            $user = Auth::user();
-
-            // Cek apakah status akun aktif (blokir jika non-aktif)
-            if (! $user->is_active) {
-                Auth::logout();
-                $request->session()->invalidate();
-                $request->session()->regenerateToken();
-
-                throw ValidationException::withMessages([
-                    'email' => ['Akun Anda telah dinonaktifkan oleh Administrator.'],
-                ]);
-            }
-            
-            // Cek apakah user memiliki role Spatie yang dipilih
-            if (!empty($selectedRole) && !$user->hasRole($selectedRole)) {
-                Auth::logout();
-                $request->session()->invalidate();
-                
-                throw ValidationException::withMessages([
-                    'role' => ['Akun Anda tidak memiliki hak akses sebagai ' . ucfirst($selectedRole) . '.'],
-                ]);
-            }
-
-            // Simpan role aktif di session
-            if (!empty($selectedRole)) {
-                session(['active_role' => $selectedRole]);
-            } else {
-                session(['active_role' => $user->getRoleNames()->first() ?? $user->role]);
-            }
-
-            $request->session()->regenerate();
-
-            // Pemicu event pendaftaran internal menggunakan helper event() bawaan
-            event(new Registered($user));
-
-            return redirect()->route('dashboard')->with('success', 'Selamat datang kembali!');
+        if (!Auth::attempt($credentials, $remember)) {
+            return back()
+                ->withErrors(['email' => 'Email atau password yang Anda masukkan salah.'])
+                ->onlyInput('email');
         }
 
-        throw ValidationException::withMessages([
-            'email' => __('Email atau password salah.'),
-        ]);
+        $request->session()->regenerate();
+
+        /** @var User $user */
+        $user = Auth::user();
+
+        if (!$user->is_active) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return back()
+                ->withErrors(['email' => 'Akun Anda sedang dinonaktifkan. Hubungi Administrator.'])
+                ->onlyInput('email');
+        }
+
+        // Arahkan ke halaman pemberitahuan verifikasi TANPA mengirim ulang email otomatis
+        if (!$user->hasVerifiedEmail()) {
+            return redirect()->route('verification.notice');
+        }
+
+        return redirect()->intended(route('dashboard'));
     }
 
-    public function registerWeb(RegisterRequest $request)
+    public function showRegisterForm(): View
     {
-        $user = User::create([
-            'name'        => $request->name,
-            'email'       => $request->email,
-            'password'    => Hash::make($request->password),
-            'role'        => self::REGISTRATION_ROLE,
-            'base_salary' => self::REGISTRATION_BASE_SALARY,
-            'is_active'   => true,
-        ]);
+        $branches = Branch::where('is_active', true)
+            ->orderBy('code')
+            ->get();
 
-        $user->assignRole(self::REGISTRATION_ROLE);
+        return view('auth.register', compact('branches'));
+    }
 
-        // Menggunakan helper event() standar (bukan broadcast())
+    public function registerWeb(RegisterRequest $request): RedirectResponse
+    {
+        $user = DB::transaction(function () use ($request) {
+            $selectedBranch = Branch::where('is_active', true)
+                ->where('id', $request->input('branch_id'))
+                ->first()
+                ?? Branch::where('is_active', true)->orderBy('id')->first();
+
+            $newUser = User::create([
+                'name'     => $request->input('name'),
+                'email'    => strtolower(trim($request->input('email'))),
+                'password' => Hash::make($request->input('password')),
+            ]);
+
+            $newUser->forceFill([
+                'branch_id'   => $selectedBranch?->id,
+                'is_active'   => true,
+                'base_salary' => 0,
+            ])->save();
+
+            $newUser->assignSystemRole('staff');
+
+            return $newUser;
+        });
+
+        // Panggil event Registered SATU kali saja agar tidak mengirim email verifikasi ganda
         event(new Registered($user));
 
         Auth::login($user);
-        $request->session()->regenerate();
 
         return redirect()->route('verification.notice')
-            ->with('success', 'Registrasi berhasil! Silakan cek email Anda untuk verifikasi akun.');
+            ->with('status', 'Registrasi berhasil! Silakan cek kotak masuk email Anda untuk tautan verifikasi.');
     }
 
-    public function logoutWeb(Request $request)
+    public function logoutWeb(Request $request): RedirectResponse
     {
         Auth::logout();
+
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login')->with('success', 'Berhasil logout.');
-    }
-
-    // --- API METHODS ---
-    public function loginApi(LoginRequest $request)
-    {
-        $validated = $request->validated();
-
-        $user = User::where('email', $validated['email'])->first();
-
-        if (!$user || !Hash::check($validated['password'], $user->password)) {
-            return response()->json(['message' => 'Email atau password salah'], 401);
-        }
-
-        $user->tokens()->delete();
-        $token = $user->createToken('auth_token')->plainTextToken;
-
-        return response()->json([
-            'access_token' => $token,
-            'token_type'   => 'Bearer',
-            'user'         => [
-                'id'          => $user->id,
-                'name'        => $user->name,
-                'email'       => $user->email,
-                'role'        => $user->getRoleNames()->first() ?? $user->role,
-                'permissions' => $user->getAllPermissions()->pluck('name'),
-            ]
-        ]);
-    }
-
-    public function registerApi(RegisterRequest $request)
-    {
-        $user = User::create([
-            'name'        => $request->name,
-            'email'       => $request->email,
-            'password'    => Hash::make($request->password),
-            'role'        => self::REGISTRATION_ROLE,
-            'base_salary' => self::REGISTRATION_BASE_SALARY,
-            'is_active'   => true,
-        ]);
-
-        $user->assignRole(self::REGISTRATION_ROLE);
-
-        event(new Registered($user));
-
-        $token = $user->createToken('auth_token')->plainTextToken;
-
-        return response()->json([
-            'message'      => 'Registrasi berhasil. Silakan cek email untuk verifikasi.',
-            'access_token' => $token,
-            'token_type'   => 'Bearer',
-            'user'         => $user
-        ], 201);
-    }
-
-    public function logoutApi(Request $request)
-    {
-        $request->user()->currentAccessToken()->delete();
-
-        return response()->json([
-            'message' => 'Berhasil logout dan menghapus token API.'
-        ]);
+        return redirect()->route('login')
+            ->with('status', 'Anda telah berhasil keluar dari sistem.');
     }
 }
